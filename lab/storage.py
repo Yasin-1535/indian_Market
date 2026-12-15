@@ -1,7 +1,9 @@
 """SQLite WAL storage layer for ticks, real-time 1m candles, point-in-time universe snapshots,
 and corporate actions (data/market_lab.db)."""
 import json
+import os
 import sqlite3
+import tempfile
 import threading
 import time
 from datetime import datetime
@@ -11,7 +13,17 @@ import pandas as pd
 
 from sm import market as M
 
-DB_PATH = M.DATA / "market_lab.db"
+
+def _default_db_path():
+    if os.environ.get("MARKETLAB_DATA_DIR"):
+        return Path(os.environ["MARKETLAB_DATA_DIR"]) / "market_lab.db"
+    if os.environ.get("VERCEL"):
+        tmp_dir = Path("/tmp/marketlab_data") if os.name != "nt" else Path(tempfile.gettempdir()) / "marketlab_data"
+        return tmp_dir / "market_lab.db"
+    return M.DATA / "market_lab.db"
+
+
+DB_PATH = _default_db_path()
 _INIT_LOCK = threading.Lock()
 _INITIALIZED = set()
 

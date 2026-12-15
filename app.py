@@ -3,12 +3,14 @@ Sector Map (sectors, the stocks inside, one stock up close) below, on one page.
 Run ./run.sh, then open http://localhost:8810.
 
 Two data engines run side by side: sm/ (the Smart Money tape) and sx/ (the Sector Map)."""
+import concurrent.futures
 import json
+import mimetypes
 import os
 import threading
 import time
 import urllib.parse
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -33,9 +35,158 @@ from lab import storage as ST
 from lab.strategies import STRATEGIES
 from lab import angel as AN
 
-ROOT = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent
+ROOT = BASE_DIR
+WEB_DIR = (BASE_DIR / "web").resolve()
 PORT = int(os.environ.get("MARKETLAB_PORT", "8810"))
 _C = {}
+_SL_LOCK = threading.Lock()
+_SL_TS = {"base": 0.0, "sm": 0.0, "sx": 0.0, "sw": 0.0}
+_REV_YAHOO = {v: k for k, v in U.YAHOO.items()}
+
+
+def _serverless_warm(path):
+    """Lazy per-request cache warm-up when running without background daemons on Vercel."""
+    if not os.environ.get("VERCEL"):
+        return
+    if not _SL_TS["base"]:
+        with _SL_LOCK:
+            if not _SL_TS["base"]:
+                ST.init_db()
+                if not U.U["cls"] and U.CLS.exists():
+                    try:
+                        U.U["cls"] = json.loads(U.CLS.read_text())
+                    except Exception:
+                        pass
+                if not U.U["list"]:
+                    if U.U["cls"]:
+                        U.U["list"] = {
+                            s: {"name": c.get("name") or s, "industry": c.get("industry") or ""}
+                            for s, c in U.U["cls"].items()
+                        }
+                    else:
+                        try:
+                            U.U["list"] = U.nifty500()
+                        except Exception:
+                            U.U["list"] = {}
+                _SL_TS["base"] = time.time()
+
+    if (path.startswith("/api/sm/") or path == "/api/journal/trades") and (
+        not F.STATE["stocks"] or time.time() - _SL_TS["sm"] >= 25
+    ):
+        with _SL_LOCK:
+            if not F.STATE["stocks"] or time.time() - _SL_TS["sm"] >= 25:
+                if not F.STATE["industry"]:
+                    F.STATE["industry"] = {
+                        s: (c.get("industry") or c.get("sector") or "")
+                        for s, c in (U.U["cls"] or {}).items()
+                    }
+                if not F.STATE["meta"]:
+                    if U.U["cls"]:
+                        ranked = sorted((U.U["cls"] or {}).items(), key=lambda kv: -(kv[1].get("mcap") or 0))[:120]
+                        F.STATE["meta"] = {
+                            s: {"name": (c.get("name") or s).title(), "ltp": c.get("ltp"), "prev": c.get("ltp"), "value_cr": 0, "ffmc": c.get("mcap") or 0}
+                            for s, c in ranked
+                        }
+                    else:
+                        try:
+                            F.STATE["meta"] = F.fno_list()
+                        except Exception:
+                            F.STATE["meta"] = {}
+                syms = list(F.STATE["meta"])
+                ysyms = list(F.INDICES.values()) + [s + ".NS" for s in syms]
+                batches = [ysyms[i:i + 20] for i in range(0, len(ysyms), 20)]
+                with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                    spark_futs = [ex.submit(lambda b: F.spark(b), b) for b in batches]
+                    daily_futs = (
+                        [ex.submit(lambda kv: (kv[0], F.daily_bars(kv[1])), kv) for kv in F.INDICES.items()]
+                        if not F.STATE["daily_idx"]
+                        else []
+                    )
+                    for fut in concurrent.futures.as_completed(spark_futs, timeout=15):
+                        try:
+                            batch = fut.result()
+                        except Exception:
+                            batch = {}
+                        with F.GOT_LOCK:
+                            F.GOT.update(batch)
+                    for fut in daily_futs:
+                        try:
+                            k, df = fut.result(timeout=5)
+                            if df is not None:
+                                F.STATE["daily_idx"][k] = df
+                        except Exception:
+                            pass
+                try:
+                    F.cycle(True, True, fetch_stocks=False, fetch_indices=False)
+                except Exception:
+                    pass
+                _SL_TS["sm"] = time.time()
+
+    if path in ("/api/status", "/api/horizon", "/api/sector", "/api/stock", "/api/tick", "/api/search") and (
+        not L.S["indices"] or time.time() - _SL_TS["sx"] >= 25
+    ):
+        with _SL_LOCK:
+            if not L.S["indices"] or time.time() - _SL_TS["sx"] >= 25:
+                try:
+                    got = L.spark(list(dict.fromkeys(U.YAHOO.values())))
+                    with L.LOCK:
+                        L.S["spark"].update(got)
+                    if got:
+                        fb = {}
+                        for y, vals in got.items():
+                            name = _REV_YAHOO.get(y)
+                            if name and vals.get("ltp") and vals.get("prev"):
+                                fb[name] = {
+                                    "name": name,
+                                    "last": round(float(vals["ltp"]), 2),
+                                    "pct": round((vals["ltp"] / vals["prev"] - 1) * 100, 2),
+                                    "ts": vals.get("time") or time.time(),
+                                }
+                        if fb:
+                            L.S["indices"] = fb
+                except Exception:
+                    pass
+                if not L.S["stocks"] and F.STATE.get("stocks"):
+                    L.S["stocks"] = {
+                        r["sym"]: {"sym": r["sym"], "ltp": r["ltp"], "pct": r["pct"], "ffmc": r.get("ffmc", 0), "ts": r.get("ts") or time.time()}
+                        for r in F.STATE["stocks"].values()
+                    }
+                L.S["time"] = M.now_ist().isoformat(timespec="seconds")
+                _SL_TS["sx"] = time.time()
+
+    if path in ("/api/lab/swing", "/api/alerts/test", "/api/cron/alerts") and (
+        SW.STATE["live"] is None or time.time() - _SL_TS["sw"] >= 300
+    ):
+        with _SL_LOCK:
+            if SW.STATE["live"] is None or time.time() - _SL_TS["sw"] >= 300:
+                if len(list((SW.B.ROOT / "1d").glob("*.pkl"))) >= 50:
+                    try:
+                        SW.scan()
+                        _SL_TS["sw"] = time.time()
+                        return
+                    except Exception:
+                        pass
+                nifty_val, nifty_200, up = 0.0, 0.0, True
+                try:
+                    nd = U.yahoo_daily("^NSEI", "1y")
+                    if nd is not None and len(nd) >= 200:
+                        nifty_val = round(float(nd["close"].iloc[-1]), 1)
+                        nifty_200 = round(float(nd["close"].rolling(200).mean().iloc[-1]), 1)
+                        up = bool(nifty_val > nifty_200)
+                except Exception:
+                    pass
+                SW.STATE["live"] = {
+                    "time": int(time.time()),
+                    "nifty": nifty_val,
+                    "nifty_200": nifty_200,
+                    "mkt_up": up,
+                    "signals": [],
+                    "open": [],
+                    "forming": [],
+                    "recent": [],
+                }
+                _SL_TS["sw"] = time.time()
 
 
 def cached(key, secs, fn):
@@ -377,12 +528,63 @@ def tick(syms):
     return {"stocks": out, "sectors": ix, "nifty": {"v": r2(n.get("pct")), "last": n.get("last")}, "time": L.S["time"], "market": M.market_status()}
 
 
-class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *a, **k):
-        super().__init__(*a, directory=str(ROOT / "web"), **k)
-
+class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def _parse_request(self):
+        """Resolve effective path and query dict across local HTTPServer and Vercel rewrites."""
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        path = u.path or "/"
+        if "__vpath" in q:
+            path = "/" + q.pop("__vpath").lstrip("/")
+        elif path in ("/app.py", "/api/index.py", "/api/index", "/api/app.py"):
+            recovered = None
+            for hdr in ("x-vercel-original-url", "x-forwarded-uri", "x-matched-path"):
+                val = (self.headers.get(hdr) or "").strip()
+                if val:
+                    cand = urlparse(val).path
+                    if cand and cand not in ("/app.py", "/api/index.py", "/api/index", "/api/app.py"):
+                        recovered = cand
+                        break
+            if not recovered:
+                matches = parse_qs(self.headers.get("x-now-route-matches") or "")
+                if "1" in matches:
+                    recovered = "/" + matches["1"][0].lstrip("/")
+            path = recovered or "/"
+        return path, q
+
+    def _serve_web(self, req_path):
+        """Serve static frontend files relative to BASE_DIR / 'web' without relying on cwd."""
+        rel = "index.html" if req_path == "/" else req_path.lstrip("/")
+        if rel == "web" or rel == "web/":
+            rel = "index.html"
+        elif rel.startswith("web/"):
+            rel = rel[4:]
+        target = (WEB_DIR / rel).resolve()
+        if req_path == "/" and not target.is_file():
+            target = (WEB_DIR / "smart.html").resolve()
+        try:
+            target.relative_to(WEB_DIR)
+        except ValueError:
+            return False
+        if not target.is_file():
+            return False
+        body = target.read_bytes()
+        ctype, _ = mimetypes.guess_type(str(target))
+        if not ctype:
+            ctype = "text/html" if target.suffix in (".html", ".htm") else "application/octet-stream"
+        if ctype.startswith("text/"):
+            ctype = f"{ctype}; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        if target.suffix in (".html", ".htm"):
+            self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
 
     def send_json(self, obj, code=200):
         body = json.dumps(obj, default=str).encode()
@@ -397,6 +599,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
+        if os.environ.get("VERCEL"):
+            self.end_headers()
+            self.wfile.write(b"retry: 30000\n: serverless\n\n")
+            return
         self.send_header("Connection", "keep-alive")
         self.end_headers()
         seq, quiet = -1, 0
@@ -435,29 +641,30 @@ class Handler(SimpleHTTPRequestHandler):
         return ok_host and ok_origin and self.headers.get("X-Requested-With") == "marketlab"
 
     def do_POST(self):
-        u = urlparse(self.path)
+        req_path, _ = self._parse_request()
         if not self._local():
             return self.send_json({"error": "forbidden"}, 403)
+        _serverless_warm(req_path)
         try:
             n = min(int(self.headers.get("Content-Length") or 0), 10000)
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
-            if u.path == "/api/rt/keys":
+            if req_path == "/api/rt/keys":
                 AN.save_keys(body)
                 WS.notify_settings_changed()
                 return self.send_json({"ok": True, **AN.public_status()})
-            if u.path == "/api/rt/mode":
+            if req_path == "/api/rt/mode":
                 AN.set_mode(body.get("mode"))
                 WS.notify_settings_changed()
                 return self.send_json({"ok": True, **AN.public_status()})
-            if u.path == "/api/rt/forget":
+            if req_path == "/api/rt/forget":
                 AN.forget_keys()
                 WS.notify_settings_changed()
                 return self.send_json({"ok": True, **AN.public_status()})
-            if u.path == "/api/settings/trading":
+            if req_path == "/api/settings/trading":
                 return self.send_json({"ok": True, **AN.save_trading_settings(body)})
-            if u.path == "/api/alerts/test":
+            if req_path == "/api/alerts/test":
                 return self.send_json(AL.send_test_alert(log=lambda m: print(m, flush=True)))
-            if u.path == "/api/orders/stage":
+            if req_path == "/api/orders/stage":
                 return self.send_json(BX.stage_order(body))
         except ValueError as e:
             return self.send_json({"ok": False, "error": str(e)}, 400)
@@ -481,11 +688,12 @@ class Handler(SimpleHTTPRequestHandler):
         return int(tail)
 
     def do_PATCH(self):
-        u = urlparse(self.path)
+        req_path, _ = self._parse_request()
         if not self._local():
             return self.send_json({"error": "forbidden"}, 403)
+        _serverless_warm(req_path)
         try:
-            tid = self._trade_id_from_path(u.path)
+            tid = self._trade_id_from_path(req_path)
             if tid is not None:
                 body = self._read_json_body()
                 return self.send_json({"ok": True, "trade": J.patch_trade(tid, body)})
@@ -498,11 +706,12 @@ class Handler(SimpleHTTPRequestHandler):
         return self.send_json({"error": "not found"}, 404)
 
     def do_DELETE(self):
-        u = urlparse(self.path)
+        req_path, _ = self._parse_request()
         if not self._local():
             return self.send_json({"error": "forbidden"}, 403)
+        _serverless_warm(req_path)
         try:
-            tid = self._trade_id_from_path(u.path)
+            tid = self._trade_id_from_path(req_path)
             if tid is not None:
                 J.remove_trade(tid)
                 return self.send_json({"ok": True, "id": tid})
@@ -515,100 +724,102 @@ class Handler(SimpleHTTPRequestHandler):
         return self.send_json({"error": "not found"}, 404)
 
     def do_GET(self):
-        u = urlparse(self.path)
-        if u.path == "/favicon.ico":
+        req_path, q = self._parse_request()
+        if req_path == "/favicon.ico":
             self.send_response(204)
             self.end_headers()
             return
-        if u.path in ("/", "/index.html", "/lab.html", "/smart.html", "/sector.html"):
-            fname = "index.html" if u.path == "/" else u.path.lstrip("/")
-            p = ROOT / "web" / fname
-            if p.exists():
-                body = p.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+        if not req_path.startswith("/api/"):
+            if self._serve_web(req_path):
                 return
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            return self.send_json({"error": "not found", "path": req_path}, 404)
+        _serverless_warm(req_path)
         try:
             # Smart Money
-            if u.path == "/api/sm/live":
+            if req_path == "/api/sm/live":
                 return self.send_json(F.snapshot(paths=q.get("paths", "1") == "1"))
-            if u.path == "/api/sm/chart":
+            if req_path == "/api/sm/chart":
                 return self.send_json(F.chart(q.get("sym", "NIFTY").upper(), q.get("tf", "5m")))
-            if u.path == "/api/sm/quote":
+            if req_path == "/api/sm/quote":
                 return self.send_json(F.quote(q.get("sym", "NIFTY").upper()))
             # Smart Money replay: any saved past session, minute by minute
-            if u.path == "/api/sm/replay/dates":
+            if req_path == "/api/sm/replay/dates":
                 return self.send_json({"dates": RP.dates()})
-            if u.path == "/api/sm/replay":
+            if req_path == "/api/sm/replay":
                 return self.send_json(RP.frame(q.get("date", ""), int(q.get("m", "375")), step=int(q.get("step", "5"))))
             # Live prices: the chosen source and the real-time stream (Angel One mode)
-            if u.path == "/api/rt/status":
+            if req_path == "/api/rt/status":
                 return self.send_json(AN.public_status())
-            if u.path == "/api/rt/stream":
+            if req_path == "/api/rt/stream":
                 return self.stream()
             # Alerts, position sizing & execution/journal routes
-            if u.path == "/api/settings/trading":
+            if req_path == "/api/settings/trading":
                 return self.send_json(AN.trading_settings(redact=True))
-            if u.path == "/api/alerts/logs":
+            if req_path == "/api/alerts/logs":
                 return self.send_json({"logs": ST.recent_alert_logs(limit=int(q.get("limit", "25")))})
-            if u.path == "/api/orders/preview":
+            if req_path == "/api/cron/alerts":
+                secret = os.environ.get("CRON_SECRET", "").strip()
+                auth = self.headers.get("Authorization", "")
+                if secret and auth != f"Bearer {secret}":
+                    return self.send_json({"ok": False, "error": "unauthorized"}, 401)
+                scan_type = "EOD_335" if q.get("scan") == "eod" else "PRE_CLOSE_315"
+                return self.send_json({"ok": True, **AL.run_scheduled_scan(scan_type)})
+            if req_path == "/api/orders/preview":
                 entry = float(q.get("entry") or 0)
                 if entry <= 0:
                     return self.send_json({"ok": False, "error": "entry must be > 0"}, 400)
                 sl = float(q["sl"]) if q.get("sl") else None
                 tgt = float(q["target_3r"]) if q.get("target_3r") else None
                 return self.send_json({"ok": True, **BX.calculate_sizing(entry, sl, tgt)})
-            if u.path == "/api/journal/trades":
+            if req_path == "/api/journal/trades":
                 return self.send_json(J.list_journal(status=q.get("status") or None))
             # Research note under the stock chart
-            if u.path == "/api/research":
+            if req_path == "/api/research":
                 sym = q.get("sym", "").upper()
                 if not sym or sym in AN.INDEX_TOKENS:
                     return self.send_json({"error": "indices have no company report"})
                 return self.send_json(RS.report(sym, fresh=q.get("fresh") == "1"))
             # Strategy Lab
-            if u.path == "/api/lab/trades":
+            if req_path == "/api/lab/trades":
                 sym = q.get("sym", "NIFTY").upper()
                 if sym not in LV.B.INDICES:          # stocks: swing system only
                     return self.send_json(SW.trades_for(sym, q.get("strat") or None, q.get("exit") or None))
                 if q.get("tf") == "1d":
                     return self.send_json({"trades": [], "note": "Index: the intraday system runs on the 5m chart."})
-            if u.path == "/api/lab/swing":
+            if req_path == "/api/lab/swing":
                 return self.send_json(SW.summary())
-            if u.path == "/api/lab/trades":
+            if req_path == "/api/lab/trades":
                 return self.send_json(LV.chart_trades(q.get("sym", "NIFTY").upper(), q.get("tf", "5m"), q.get("strat") or None,
                                                       q.get("trend") or None, q.get("exit") or None))
-            if u.path == "/api/lab/summary":
+            if req_path == "/api/lab/summary":
                 p = M.DATA / "lab_summary.json"
                 return self.send_json({**json.loads(p.read_text()), "list": list(STRATEGIES)} if p.exists() else {"error": "run python -m lab.report"})
-            if u.path == "/api/lab/journal":
+            if req_path == "/api/lab/journal":
                 return self.send_json(LV.journal())
             # Sector Map
-            if u.path == "/api/status":
+            if req_path == "/api/status":
                 return self.send_json({"ready": bool(L.S["indices"]) and bool(U.U["cls"]), "progress": U.U["progress"], "time": L.S["time"],
                                        "classified": len(U.U["cls"]), "history": len(U.U["hist"])})
-            if u.path == "/api/horizon":
+            if req_path == "/api/horizon":
                 return self.send_json(horizon(q.get("range", "today")))
-            if u.path == "/api/sector":
+            if req_path == "/api/sector":
                 return self.send_json(sector_view(q.get("name", "Energy"), q.get("range", "today")))
-            if u.path == "/api/stock":
+            if req_path == "/api/stock":
                 return self.send_json(stock_view(q.get("sym", "RELIANCE")))
-            if u.path == "/api/search":
+            if req_path == "/api/search":
                 return self.send_json(search(q.get("q", "")))
-            if u.path == "/api/chart":
+            if req_path == "/api/chart":
                 return self.send_json(chart(q.get("sym", "RELIANCE").upper(), q.get("tf", "5m")))
-            if u.path == "/api/tick":
+            if req_path == "/api/tick":
                 return self.send_json(tick([s for s in q.get("syms", "").split(",") if s][:150]))
         except Exception as e:
             import traceback
             traceback.print_exc()
             return self.send_json({"error": str(e)}, 500)
-        return super().do_GET()
+        return self.send_json({"error": "not found", "path": req_path}, 404)
+
+
+handler = Handler
 
 
 def boot():

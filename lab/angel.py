@@ -14,9 +14,11 @@ import hmac
 import json
 import os
 import struct
+import tempfile
 import threading
 import time
 import urllib.request
+from pathlib import Path
 
 try:
     import websocket                       # websocket-client (in requirements.txt)
@@ -25,10 +27,20 @@ except ImportError:                        # an older install: run install.bat /
 
 from sm import market as M
 
-SETTINGS = M.DATA / "settings.json"
-OLD_SECRETS = M.DATA / "secrets.json"       # earlier versions kept the keys here; still read
-DIR = M.DATA / "angel"
-DIR.mkdir(exist_ok=True)
+
+def _writable_data_dir():
+    if os.environ.get("MARKETLAB_DATA_DIR"):
+        return Path(os.environ["MARKETLAB_DATA_DIR"])
+    if os.environ.get("VERCEL"):
+        return Path("/tmp/marketlab_data") if os.name != "nt" else Path(tempfile.gettempdir()) / "marketlab_data"
+    return M.DATA
+
+
+_DATA_DIR = _writable_data_dir()
+SETTINGS = _DATA_DIR / "settings.json"
+OLD_SECRETS = _DATA_DIR / "secrets.json"       # earlier versions kept the keys here; still read
+DIR = _DATA_DIR / "angel"
+DIR.mkdir(parents=True, exist_ok=True)
 TOKENS = DIR / "tokens.json"
 SCRIP_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
 LOGIN_URL = "https://apiconnect.angelone.in/rest/auth/angelbroking/user/v1/loginByPassword"
@@ -84,6 +96,7 @@ def enabled():
 
 
 def _write(d):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS.with_suffix(".tmp")
     tmp.write_text(json.dumps(d, indent=1))
     try:

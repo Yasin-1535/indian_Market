@@ -4,10 +4,11 @@ This repository is pre-configured for Vercel Python serverless deployment alongs
 
 ## Included Deployment Files
 
-- `vercel.json` — Routes all HTML and `/api/*` paths to the Python serverless handler (`/api/index.py`) and excludes local `.pkl` / `.db` / `marketing_bridge` / `.venv` artifacts from the function bundle.
+- `vercel.json` — Uses `@vercel/python` on `app.py`, includes `web/**` and `seed/**`, routes all paths (`/(.*)`) to `/app.py`, and excludes heavy local `.pkl` / `.db` caches, `.venv/`, `data/`, `docs/`, and `marketing_bridge/`.
 - `.vercelignore` — Keeps Vercel uploads slim by excluding `data/`, `.venv/`, `docs/`, and `marketing_bridge/`.
-- `api/index.py` — Serverless entrypoint extending `app.Handler` with cold-start warm-up, writable `/tmp/marketlab_data` storage, seeded JSON fallback, and clean serverless SSE handling.
-- `seed/` — Lightweight (`~320 KB`) Nifty 500 classification, holiday, Swing Lab research summary, and PIT comparison JSON snapshots used on cold start.
+- `app.py` — Exports `handler` (`BaseHTTPRequestHandler`), serves `web/index.html` on `/` and `/web/*` relative to `BASE_DIR = Path(__file__).resolve().parent`, handles serverless warm-up cleanly when `VERCEL=1`, and routes all APIs.
+- `lab/storage.py` & `lab/angel.py` & `sm/market.py` — Automatically direct SQLite (`market_lab.db`), `settings.json`, and runtime caches to `/tmp/marketlab_data` when `VERCEL` is set.
+- `seed/` — Lightweight (`~320 KB`) Nifty 500 classification, holiday, Swing Lab research summary, and PIT comparison JSON snapshots copied to `/tmp/marketlab_data` on cold start.
 - `requirements.txt` — Minimal Python runtime dependencies (`numpy`, `pandas`, `tzdata`, `websocket-client`).
 
 ## Quick Deploy Steps (GitHub -> Vercel)
@@ -20,8 +21,3 @@ This repository is pre-configured for Vercel Python serverless deployment alongs
    - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `WEBHOOK_URL`, `WHATSAPP_TARGET` (optional: alert dispatch targets)
    - `CRON_SECRET` (optional bearer secret protecting `/api/cron/alerts?scan=preclose|eod`)
 4. Click **Deploy**.
-
-## Serverless Runtime Notes
-
-- **Ephemeral `/tmp` Storage:** Vercel serverless functions have a read-only filesystem outside `/tmp`. SQLite (`market_lab.db`), settings overrides, and daily caches run in `/tmp/marketlab_data` on Vercel (ephemeral across cold starts). For persistent multi-day SmartAPI WebSocket tick storage, 3:15/3:35 PM IST background daemons, and Playwright WhatsApp automation, run locally with `run.bat` / `run.sh`.
-- **Optional Scheduled Alerts Endpoint:** Trigger `GET /api/cron/alerts?scan=preclose` (at `3:15 PM IST`) and `GET /api/cron/alerts?scan=eod` (at `3:35 PM IST`) from an external cron service or Vercel Cron (`Authorization: Bearer <CRON_SECRET>`).

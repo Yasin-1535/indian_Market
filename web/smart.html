@@ -518,8 +518,10 @@ function render() {
   PREV = Object.fromEntries(D.stocks.map(x => [x.sym, [x.from_open, x.disp]]));
   if (H && H.type === "stock") setH({...H});
 }
+let LOADING = false;
 async function load() {
-  if (REPLAY) return;
+  if (REPLAY || LOADING) return;
+  LOADING = true;
   try {
     const full = Date.now() - LAST_FULL > 30000;
     const nd = await (await fetch(full ? "/api/sm/live" : "/api/sm/live?paths=0")).json();
@@ -533,6 +535,7 @@ async function load() {
     $("live").innerHTML = (D.market === "open" ? '<span class="dot"></span>LIVE · ' : `MARKET ${esc(D.market).toUpperCase()} · `) + new Date(D.time).toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata"}) + (D.errors ? ' <span class="down">· retrying</span>' : "");
     if (!document.querySelector("#modal[style*=flex]")) render();
   } catch (e) { $("live").textContent = "server not reachable"; }
+  finally { LOADING = false; }
 }
 // ---------- the 40 stocks in the tiles: one slow light travels each thread from 09:15 to now, then on along its connector into its tile ----------
 const FX = {t0: performance.now(), last: 0};
@@ -670,12 +673,12 @@ $("rpslider").addEventListener("input", e => { if (!REPLAY) return; $("rptime").
 $("rpslider").addEventListener("change", e => { if (!REPLAY) return; REPLAY.playing = false; $("rpplay").textContent = "▶ Play"; rpFrame(+e.target.value); });
 new ResizeObserver(() => render()).observe($("stage"));
 load();     // the page's #hash belongs to the Sector Map below
-setInterval(load, 4000);
+setInterval(load, 2000);
 
 // ---------- pop-up chart with the smart-money layers, live last candle ----------
 let MC, MS, MV, MD = null, MTF = "5m", MSYM = null, MQ = null;
 const LAY = {ob: true, fvg: true, structure: true, liquidity: true, vwap: true};
-function openChart(sym) { MSYM = sym; MTF = isIdx(sym) ? "5m" : "1d"; $("modal").style.display = "flex"; $("tip").style.display = "none"; loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 3000); }
+function openChart(sym) { MSYM = sym; MTF = isIdx(sym) ? "5m" : "1d"; $("modal").style.display = "flex"; $("tip").style.display = "none"; loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 2000); }
 function closeChart() { $("modal").style.display = "none"; clearInterval(MQ); render(); }
 $("mx").onclick = closeChart; $("modal").onclick = e => { if (e.target.id === "modal") closeChart(); };
 addEventListener("keydown", e => { if (e.key === "Escape") closeChart(); });
@@ -1005,7 +1008,7 @@ function rdraw() {
   el.querySelectorAll(".rp-t tr[data-s]").forEach(tr => tr.onclick = () => { MSYM = tr.dataset.s; typeof loadChart === "function" ? loadChart() : mload(); });
 }
 
-window.labShow = (sym, strat, tf) => { TSTRAT = strat || "candidate"; TEXIT = ""; LAY.trades = true; MSYM = sym; MTF = tf || (isIdx(sym) ? "5m" : "1d"); $("modal").style.display = "flex"; $("tip").style.display = "none"; loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 3000); };
+window.labShow = (sym, strat, tf) => { TSTRAT = strat || "candidate"; TEXIT = ""; LAY.trades = true; MSYM = sym; MTF = tf || (isIdx(sym) ? "5m" : "1d"); $("modal").style.display = "flex"; $("tip").style.display = "none"; loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 2000); };
 window.openChart = openChart;     // tiles and cards call it from their HTML
 
 </script>

@@ -1,0 +1,15 @@
+{
+  "name": "marketing_bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Google Chromium automation pipeline for Market Lab live market captures and distribution",
+  "main": "capture_and_format.js",
+  "scripts": {
+    "capture": "node capture_and_format.js",
+    "publish": "node publish.js",
+    "dry-run": "node publish.js --dry-run"
+  },
+  "dependencies": {
+    "playwright": "^1.58.0"
+  }
+}

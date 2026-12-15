@@ -214,9 +214,10 @@ def summary():
     # the company classification (sector, size) is built in the background, a few stocks at a time: whenever it has
     # grown since the stock profile was made, redo the profile so "Other" / "Unknown" do not stay on the page
     cp = M.DATA / "classification.json"
-    if s.get("profile") is not None and cp.exists() and cp.stat().st_mtime > (s.get("cls_mtime") or 0) + 60:
+    tr_pkl = B.ROOT.parent / "swing_trades.pkl"
+    if tr_pkl.exists() and s.get("profile") is not None and cp.exists() and cp.stat().st_mtime > (s.get("cls_mtime") or 0) + 60:
         try:
-            s["profile"], s["best_stocks"] = stock_profile(pd.read_pickle(B.ROOT.parent / "swing_trades.pkl"))
+            s["profile"], s["best_stocks"] = stock_profile(pd.read_pickle(tr_pkl))
             s["cls_mtime"] = cp.stat().st_mtime
             OUT.write_text(json.dumps({k: v for k, v in s.items() if k not in ("live", "list", "exits")}, default=float))
         except Exception:

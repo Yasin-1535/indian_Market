@@ -62,7 +62,7 @@ def _read():
 
 def _keys(d=None):
     a = (d if d is not None else _read()).get("angel") or {}
-    return {k: str(a.get(k, "")).strip() for k in FIELDS}
+    return {k: str(a.get(k) or os.environ.get(f"ANGEL_{k.upper()}") or "").strip() for k in FIELDS}
 
 
 def has_keys(d=None):
@@ -70,6 +70,8 @@ def has_keys(d=None):
 
 
 def mode():
+    if os.environ.get("VERCEL"):
+        return "free"
     d = _read()
     m = d.get("mode")
     if m in ("free", "angel"):
@@ -114,8 +116,13 @@ def set_mode(m):
         raise ValueError("mode must be free or angel")
     if m == "angel" and not has_keys():
         raise ValueError("Save your Angel One keys first.")
-    d = _read()
-    _write({"mode": m, "angel": _keys(d)} if has_keys(d) else {"mode": m})
+    d = dict(_read())
+    d["mode"] = m
+    if has_keys(d):
+        d["angel"] = _keys(d)
+    else:
+        d.pop("angel", None)
+    _write(d)
     restart()
 
 
@@ -128,13 +135,96 @@ def save_keys(k):
     if websocket is None:
         raise ValueError("A library is missing. Close the dashboard, run install.bat (Windows) or install.sh (Mac) again, then start it.")
     _login(keys)                             # raises with Angel One's own message when the keys are wrong
-    _write({"mode": "angel", "angel": keys})
+    d = dict(_read())
+    d["mode"] = "angel"
+    d["angel"] = keys
+    _write(d)
     restart()
 
 
 def forget_keys():
-    _write({"mode": "free"})
+    d = dict(_read())
+    d["mode"] = "free"
+    d.pop("angel", None)
+    _write(d)
     restart()
+
+
+TRADING_DEFAULTS = {
+    "capital_base": 100000.0,
+    "allocation_pct": 10.0,
+    "telegram_bot_token": "",
+    "telegram_chat_id": "",
+    "whatsapp_target": "",
+    "webhook_url": "",
+}
+
+
+def trading_settings(redact=True):
+    """Return position sizing and alert dispatch settings from data/settings.json or env vars."""
+    d = _read()
+    cap = float(d.get("capital_base") or os.environ.get("CAPITAL_BASE") or TRADING_DEFAULTS["capital_base"])
+    alloc = float(d.get("allocation_pct") or os.environ.get("ALLOCATION_PCT") or TRADING_DEFAULTS["allocation_pct"])
+    tok = str(d.get("telegram_bot_token") or os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    out = {
+        "capital_base": max(1000.0, cap),
+        "allocation_pct": min(100.0, max(0.5, alloc)),
+        "telegram_chat_id": str(d.get("telegram_chat_id") or os.environ.get("TELEGRAM_CHAT_ID") or "").strip(),
+        "whatsapp_target": str(d.get("whatsapp_target") or os.environ.get("WHATSAPP_TARGET") or "").strip(),
+        "webhook_url": str(d.get("webhook_url") or os.environ.get("WEBHOOK_URL") or "").strip(),
+        "has_telegram_token": bool(tok),
+    }
+    if redact:
+        out["telegram_token_hint"] = ("..." + tok[-4:]) if len(tok) >= 6 else ("saved" if tok else "")
+    else:
+        out["telegram_bot_token"] = tok
+    return out
+
+
+def save_trading_settings(patch):
+    """Validate and persist sizing and alert dispatch fields in data/settings.json without touching Angel keys."""
+    d = dict(_read())
+    if "capital_base" in patch and patch["capital_base"] not in (None, ""):
+        cap = float(patch["capital_base"])
+        if cap < 1000:
+            raise ValueError("capital_base must be at least ₹1,000")
+        d["capital_base"] = round(cap, 2)
+    if "allocation_pct" in patch and patch["allocation_pct"] not in (None, ""):
+        alloc = float(patch["allocation_pct"])
+        if not (0.5 <= alloc <= 100.0):
+            raise ValueError("allocation_pct must be between 0.5% and 100%")
+        d["allocation_pct"] = round(alloc, 2)
+    if patch.get("clear_telegram_token"):
+        d["telegram_bot_token"] = ""
+    elif "telegram_bot_token" in patch and str(patch["telegram_bot_token"]).strip():
+        d["telegram_bot_token"] = str(patch["telegram_bot_token"]).strip()
+    for field in ("telegram_chat_id", "whatsapp_target", "webhook_url"):
+        if field in patch and patch[field] is not None:
+            d[field] = str(patch[field]).strip()
+    _write(d)
+    return trading_settings(redact=True)
+
+
+def resolve_token(symbol, fetch_if_missing=False):
+    """Look up NSE EQ Angel token from local tokens.json (downloading only if requested)."""
+    sym = str(symbol or "").upper().strip()
+    if sym in INDEX_TOKENS:
+        return INDEX_TOKENS[sym][1]
+    if not TOKENS.exists():
+        if not fetch_if_missing:
+            return ""
+        token_map([sym])
+    try:
+        m = json.loads(TOKENS.read_text())
+        if sym in m:
+            return str(m[sym])
+        if fetch_if_missing:
+            tm = token_map([sym])
+            if sym in tm:
+                return str(tm[sym][1])
+    except Exception:
+        pass
+    return ""
 
 
 # ----------------------------------------------------------------------------- Angel One login and feed

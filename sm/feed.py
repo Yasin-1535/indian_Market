@@ -11,6 +11,7 @@ import io
 import json
 import threading
 import time
+import urllib.error
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
@@ -18,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from . import market as M
+from . import smartapi_ws as WS
 from . import smc
 
 SPARK = "https://query2.finance.yahoo.com/v7/finance/spark?symbols={}&range=1d&interval=1m"
@@ -54,18 +56,42 @@ def sector_of(sym, industry):
     return GROUP.get(industry, "OTHERS")
 
 
-STATE = {"stocks": {}, "indices": {}, "meta": {}, "daily": {}, "daily_idx": {}, "industry": {}, "trail": {},
-         "time": None, "errors": 0, "slow_until": 0}
-GOT, LOCK = {}, threading.Lock()
+STATE = {"stocks": {}, "indices": {}, "meta": {}, "nse_idx": {}, "daily": {}, "daily_idx": {}, "industry": {}, "trail": {},
+         "time": None, "errors": 0, "slow_until": 0, "stock_slow_until": 0, "nse_slow_until": 0}
+GOT, LOCK, GOT_LOCK = {}, threading.Lock(), threading.Lock()
+_STOCKS_DIRTY = threading.Event()
+_IDX_DIRTY = threading.Event()
 
 
 def fno_list():
     q = urllib.parse.quote("SECURITIES IN F&O")
-    rows = M.get_json(f"https://www.nseindia.com/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol={q}")["data"]["data"]
+    d = M.nse_get_json(f"https://www.nseindia.com/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol={q}")["data"]
+    ts = M.parse_nse_ts(d.get("timestamp"))
     return {r["symbol"]: {"name": (r.get("companyName") or r["symbol"]).title(), "open": r.get("open"), "high": r.get("dayHigh"),
                           "low": r.get("dayLow"), "prev": r.get("previousClose"), "ltp": r.get("lastPrice"),
-                          "value_cr": round((r.get("totalTradedValue") or 0) / 1e7, 1), "ffmc": r.get("ffmc") or 0}
-            for r in rows if r.get("series") == "EQ"}
+                          "value_cr": round((r.get("totalTradedValue") or 0) / 1e7, 1), "ffmc": r.get("ffmc") or 0, "ts": ts}
+            for r in d.get("data", []) if r.get("series") == "EQ"}
+
+
+def nse_indices():
+    """Fetch live NIFTY 50 & NIFTY BANK quotes from NSE NextApi with their exact server timestamps."""
+    out = {}
+    for key, nse_sym in (("NIFTY", "NIFTY 50"), ("BANKNIFTY", "NIFTY BANK")):
+        try:
+            q = urllib.parse.quote(nse_sym)
+            d = M.nse_get_json(f"https://www.nseindia.com/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol={q}", 10)["data"]
+            ts = M.parse_nse_ts(d.get("timestamp"))
+            row = next((r for r in d.get("data", []) if r.get("symbol") == nse_sym), None)
+            if row and row.get("lastPrice"):
+                out[key] = {"ltp": float(row["lastPrice"]), "prev": float(row["previousClose"]) if row.get("previousClose") else None,
+                            "open": float(row["open"]) if row.get("open") else None, "ts": ts}
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                STATE["nse_slow_until"] = time.time() + 30
+                break
+        except Exception:
+            pass
+    return out
 
 
 def industries():
@@ -87,17 +113,31 @@ def spark(symbols):
     return out
 
 
-def fetch(ysyms):
+def fetch(ysyms, mark_dirty=False, is_stocks=False):
+    slow_key = "stock_slow_until" if is_stocks else "slow_until"
     for i in range(0, len(ysyms), 20):
+        if time.time() < STATE[slow_key]:
+            return
         try:
-            GOT.update(spark(ysyms[i:i + 20]))
+            batch = spark(ysyms[i:i + 20])
+            updated = False
+            with GOT_LOCK:
+                for k, v in batch.items():
+                    cur_t = float((GOT.get(k) or {}).get("time") or 0)
+                    new_t = float(v.get("time") or 0)
+                    if new_t >= cur_t:
+                        GOT[k] = v
+                        updated = True
+            if mark_dirty and updated:
+                _STOCKS_DIRTY.set()
             STATE["errors"] = 0
         except Exception as e:
             STATE["errors"] += 1
             if "429" in str(e):
-                STATE["slow_until"] = time.time() + 120      # Yahoo asks us to slow down: do
+                STATE[slow_key] = time.time() + 120      # Yahoo asks us to slow down: back off this stream only
                 return
-        time.sleep(0.08)
+        if len(ysyms) > 20:
+            time.sleep(0.15)
 
 
 def daily_bars(y, rng="3mo"):
@@ -162,8 +202,10 @@ def _read(df, daily=None):
 def _angel_closes(sym, yahoo):
     """Prefer Angel One's live 1-minute closes; Yahoo fills only the minutes before the live feed started."""
     try:
-        from lab import angel as AN
-        m = AN.minute_closes(sym)
+        m = WS.minute_closes(sym)
+        if not m:
+            from lab import angel as AN
+            m = AN.minute_closes(sym)
     except Exception:
         return yahoo, False
     if len(m) < 2:
@@ -175,24 +217,44 @@ def _angel_closes(sym, yahoo):
     return s, True
 
 
-def cycle(stocks_too, structure):
+def cycle(stocks_too, structure, fetch_stocks=True, fetch_indices=True):
+    ws_live = WS.is_connected()
     meta = STATE["meta"]
     syms = list(meta)
-    fetch(([s + ".NS" for s in syms] if stocks_too else []) + list(INDICES.values()))
+    to_fetch = ([] if ws_live else (
+        ([s + ".NS" for s in syms] if (stocks_too and fetch_stocks) else [])
+        + (list(INDICES.values()) if fetch_indices else [])
+    ))
+    if to_fetch:
+        fetch(to_fetch)
+    with GOT_LOCK:
+        got = dict(GOT)
     now_m = M.minute_now()
     if stocks_too:
         stocks = {}
         for s in syms:
-            g, nse, dly = GOT.get(s + ".NS"), meta[s], STATE["daily"].get(s)
-            ltp = (g or {}).get("ltp") or nse.get("ltp")
-            prev = nse.get("prev") or (g or {}).get("prev")
+            g, nse, dly = got.get(s + ".NS"), meta[s], STATE["daily"].get(s)
+            wt = WS.get_tick(s) if ws_live else None
+            if wt and wt.get("ltp"):
+                ltp = float(wt["ltp"])
+                px_ts = float(wt.get("ts") or time.time())
+                prev = wt.get("prev") or nse.get("prev") or (g or {}).get("prev")
+                use_nse = False
+            else:
+                n_ts = float(nse.get("ts") or 0)
+                y_ts = float((g or {}).get("time") or 0)
+                use_nse = bool(nse.get("ltp")) and (not (g or {}).get("ltp") or n_ts >= y_ts - 3)
+                ltp = nse.get("ltp") if use_nse else ((g or {}).get("ltp") or nse.get("ltp"))
+                px_ts = n_ts if use_nse else (y_ts or n_ts)
+                prev = nse.get("prev") or (g or {}).get("prev")
             cl, ang = _angel_closes(s, g["closes"] if g else None)
-            opn = nse.get("open") or (float(cl.iloc[0]) if cl is not None and len(cl) else None)
+            opn = (wt or {}).get("open") or nse.get("open") or (float(cl.iloc[0]) if cl is not None and len(cl) else None)
             if not (ltp and prev and opn):
                 continue
             fo = (ltp / opn - 1) * 100
             ind = STATE["industry"].get(s, "")
-            row = {"src": "angel" if ang else "yahoo", "sym": s, "name": nse["name"], "sector": sector_of(s, ind), "ltp": round(ltp, 2), "pct": round((ltp / prev - 1) * 100, 2),
+            row = {"src": "angel" if (ang or wt) else ("nse" if use_nse else "yahoo"), "sym": s, "name": nse["name"], "sector": sector_of(s, ind),
+                   "ltp": round(ltp, 2), "pct": round((ltp / prev - 1) * 100, 2), "ts": px_ts,
                    "from_open": round(fo, 2), "disp": round(fo / ((dly or {}).get("range") or 2.0), 2), "path": path(cl, opn),
                    "value_cr": nse.get("value_cr"), "ffmc": nse.get("ffmc", 0)}
             b = bars5(cl, opn)
@@ -220,21 +282,51 @@ def cycle(stocks_too, structure):
     else:
         stocks = STATE["stocks"]
     idx = {}
+    nse_idx = dict(STATE.get("nse_idx") or {})
     for k, y in INDICES.items():
-        g = GOT.get(y)
-        if not g or not g["ltp"]:
+        g = got.get(y)
+        ni = nse_idx.get(k)
+        wt = WS.get_tick(k) if ws_live else None
+        if wt and wt.get("ltp"):
+            ltp = float(wt["ltp"])
+            px_ts = float(wt.get("ts") or time.time())
+            prev = wt.get("prev") or (ni or {}).get("prev") or (g or {}).get("prev")
+            use_nse = False
+        else:
+            if not g and not ni:
+                continue
+            n_ts = float((ni or {}).get("ts") or 0)
+            y_ts = float((g or {}).get("time") or 0)
+            use_nse = bool((ni or {}).get("ltp")) and (not (g or {}).get("ltp") or n_ts >= y_ts - 3)
+            ltp = ni["ltp"] if use_nse else (g or {}).get("ltp")
+            px_ts = n_ts if use_nse else y_ts
+            prev = (ni or {}).get("prev") or (g or {}).get("prev")
+        if not ltp:
             continue
-        cl, _ = _angel_closes(k, g["closes"])
-        base = float(cl.iloc[0]) if len(cl) else g["ltp"]
+        cl, _ = _angel_closes(k, g["closes"] if g else None)
+        base = (wt or {}).get("open") or (ni or {}).get("open") or (float(cl.iloc[0]) if cl is not None and len(cl) else ltp)
         b = bars5(cl, base)
         old = STATE["indices"].get(k, {})
         rd = _read(b, STATE["daily_idx"].get(k)) if structure or not old.get("read") else old.get("read")
-        idx[k] = {"ltp": round(g["ltp"], 2), "pct": round((g["ltp"] / g["prev"] - 1) * 100, 2) if g["prev"] else None,
-                  "from_open": round((g["ltp"] / base - 1) * 100, 2), "path": path(cl, base),
+        px_ts = n_ts if use_nse else y_ts
+        idx[k] = {"ltp": round(ltp, 2), "pct": round((ltp / prev - 1) * 100, 2) if prev else None, "ts": px_ts,
+                  "from_open": round((ltp / base - 1) * 100, 2) if base else 0.0, "path": path(cl, base) if cl is not None else [],
                   "bars": [[round(float(x), 2) for x in r] for r in b[["open", "high", "low", "close"]].values] if b is not None else [],
-                  "read": rd, "expiry": next_expiry(k), "delay": int(time.time() - g["time"]) if g.get("time") else None}
+                  "read": rd, "expiry": next_expiry(k), "delay": int(time.time() - px_ts) if px_ts else None}
     with LOCK:
         STATE.update(stocks=stocks, indices=idx, time=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+def latest_stock(sym):
+    with LOCK:
+        r = STATE["stocks"].get(sym)
+        return dict(r) if r else None
+
+
+def latest_index(key):
+    with LOCK:
+        r = STATE["indices"].get(key)
+        return dict(r) if r else None
 
 
 def next_expiry(key):
@@ -258,13 +350,16 @@ def next_expiry(key):
 def _live(rows, idx):
     """Overlay Angel One's live ticks (when the feed is on) on the last computed rows: price, change,
     move since the open and displacement are re-derived from the tick; ranks are re-sorted."""
-    try:
-        from lab import angel as AN
-    except Exception:
+    hub = WS.snapshot() if WS.is_connected() else None
+    if not hub:
+        try:
+            from lab import angel as AN
+            if AN.STATUS.get("state") == "live" and AN.HUB:
+                hub = AN.snapshot()
+        except Exception:
+            hub = None
+    if not hub:
         return rows, idx
-    if AN.STATUS.get("state") != "live" or not AN.HUB:
-        return rows, idx
-    hub = AN.snapshot()
     out = []
     for r in rows:
         k = hub.get(r["sym"])
@@ -308,6 +403,10 @@ def snapshot(paths=True):
 
 def quote(sym):
     """Fresh last price of one symbol (for the pop-up chart's live candle): the live tick when the feed is on."""
+    if WS.is_connected():
+        wt = WS.get_tick(sym)
+        if wt and wt.get("ltp"):
+            return {"ltp": wt["ltp"], "time": int(wt.get("ts") or time.time()), "prev": wt.get("prev"), "live": True}
     try:
         from lab import angel as AN
         k = AN.HUB.get(sym) if AN.STATUS.get("state") == "live" else None
@@ -341,14 +440,80 @@ def chart(sym, tf="5m"):
                         for t, r in df.iterrows()], "read": rd}
 
 
-def run(log=print):
-    last = {"day": None, "nse": 0, "stocks": 0, "struct": 0}
+def _nse_worker(log=print):
+    """Poll NSE NextApi F&O and index quotes with session cookies, falling back cleanly on 403/429."""
     while True:
+        t0 = time.monotonic()
+        try:
+            live = M.is_open()
+            if WS.is_connected():
+                time.sleep(2.0)
+                continue
+            if time.time() >= STATE["nse_slow_until"]:
+                try:
+                    meta = fno_list()
+                    if meta:
+                        cur_ts = max((float(v.get("ts") or 0) for v in STATE["meta"].values()), default=0.0)
+                        new_ts = max((float(v.get("ts") or 0) for v in meta.values()), default=0.0)
+                        if new_ts >= cur_ts:
+                            STATE["meta"] = meta
+                            _STOCKS_DIRTY.set()
+                except urllib.error.HTTPError as e:
+                    if e.code in (403, 429):
+                        STATE["nse_slow_until"] = time.time() + 30
+                    log(f"NSE list: {e}")
+                except Exception as e:
+                    log(f"NSE list: {e}")
+                if time.time() >= STATE["nse_slow_until"]:
+                    ni = nse_indices()
+                    if ni:
+                        for k, v in ni.items():
+                            cur_ts = float((STATE["nse_idx"].get(k) or {}).get("ts") or 0)
+                            if float(v.get("ts") or 0) >= cur_ts:
+                                STATE["nse_idx"][k] = v
+                        _IDX_DIRTY.set()
+            elapsed = time.monotonic() - t0
+            time.sleep(max(0.5, 2.5 - elapsed) if live else 300)
+        except Exception as e:
+            log(f"NSE worker: {e}")
+            time.sleep(5)
+
+
+def _stock_worker(log=print):
+    """Politely fetch F&O stock batches in the background so Yahoo never 429s while staying ~5s fresh."""
+    while True:
+        t0 = time.monotonic()
+        try:
+            live = M.is_open()
+            if WS.is_connected():
+                time.sleep(2.0)
+                continue
+            slow = time.time() < STATE["stock_slow_until"]
+            if not slow and STATE["meta"]:
+                fetch([s + ".NS" for s in list(STATE["meta"])], mark_dirty=True, is_stocks=True)
+            elapsed = time.monotonic() - t0
+            time.sleep(max(1.0, 5.0 - elapsed) if live and not slow else 30 if live else 300)
+        except Exception as e:
+            log(f"stock worker: {e}")
+            time.sleep(5)
+
+
+def _daily_worker(syms, log=print):
+    STATE["daily"] = load_daily(syms, log)
+    _STOCKS_DIRTY.set()
+
+
+def run(log=print):
+    last = {"day": None, "struct": 0}
+    workers_started = False
+    while True:
+        t0 = time.monotonic()
         try:
             today = M.now_ist().date()
             if last["day"] != today:
                 STATE["industry"], STATE["meta"] = industries(), fno_list()
-                last.update(day=today, nse=time.time())
+                STATE["nse_idx"] = nse_indices()
+                last.update(day=today)
                 log(f"{len(STATE['meta'])} F&O stocks; loading daily levels")
                 STATE["daily_idx"] = {}
                 for k, y in INDICES.items():
@@ -357,24 +522,27 @@ def run(log=print):
                     except Exception:
                         pass
                 cycle(True, True)                 # show prices before the slow daily levels arrive
-                STATE["daily"] = load_daily(list(STATE["meta"]), log)
+                threading.Thread(target=_daily_worker, args=(list(STATE["meta"]), log), daemon=True).start()
+            if not workers_started:
+                threading.Thread(target=_nse_worker, kwargs={"log": log}, daemon=True).start()
+                threading.Thread(target=_stock_worker, kwargs={"log": log}, daemon=True).start()
+                workers_started = True
             live = M.is_open()
-            if time.time() - last["nse"] >= (60 if live else 1800):
-                try:
-                    STATE["meta"] = fno_list() or STATE["meta"]
-                except Exception as e:
-                    log(f"NSE list: {e}")
-                last["nse"] = time.time()
             slow = time.time() < STATE["slow_until"]
-            every = 12 if live and not slow else 60 if live else 300
-            if time.time() - last["stocks"] >= every:
-                st = time.time() - last["struct"] >= 60
-                cycle(True, st)
-                last["stocks"] = time.time()
+            st = time.time() - last["struct"] >= 60
+            dirty = _STOCKS_DIRTY.is_set()
+            idx_dirty = _IDX_DIRTY.is_set()
+            if dirty:
+                _STOCKS_DIRTY.clear()
+            if idx_dirty:
+                _IDX_DIRTY.clear()
+            if dirty or st or not STATE["stocks"]:
+                cycle(True, st, fetch_stocks=False, fetch_indices=(live and not slow))
                 if st:
                     last["struct"] = time.time()
-            elif live and not slow:
-                cycle(False, False)
+            elif live or idx_dirty:
+                cycle(False, False, fetch_stocks=False, fetch_indices=(live and not slow))
         except Exception as e:
             log(f"feed: {e}")
-        time.sleep(4 if M.is_open() else 60)
+        elapsed = time.monotonic() - t0
+        time.sleep(max(0.2, 2.0 - elapsed) if M.is_open() else 60)

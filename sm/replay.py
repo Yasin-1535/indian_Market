@@ -13,6 +13,7 @@ from datetime import date as Date
 import numpy as np
 import pandas as pd
 
+from lab import storage as ST
 from . import feed as F
 from . import market as M
 
@@ -34,14 +35,14 @@ def _load(sym, tf):
 
 
 def dates():
-    """Sessions that can be replayed: every complete day in the saved 5-minute history, newest first."""
+    """Sessions that can be replayed: union of SQLite `candles_1m`/`ticks` days and saved 5m history, newest first."""
+    out = set(ST.replay_dates_from_db())
     n = _load("NIFTY", "5m")
-    if n is None or not len(n):
-        return []
-    cnt = pd.Series(1, index=n.index).groupby(n.index.date).sum()
-    today = M.now_ist().date()
-    out = [d for d, c in cnt.items() if c >= 60 and not (d == today and M.is_open())]
-    return [d.isoformat() for d in sorted(out, reverse=True)]
+    if n is not None and len(n):
+        cnt = pd.Series(1, index=n.index).groupby(n.index.date).sum()
+        today = M.now_ist().date()
+        out.update(d.isoformat() for d, c in cnt.items() if c >= 60 and not (d == today and M.is_open()))
+    return sorted(out, reverse=True)
 
 
 def _minutes(idx):
@@ -49,22 +50,27 @@ def _minutes(idx):
     return (lt.hour - 9) * 60 + lt.minute - 15
 
 
-def _prep(day):
-    """Everything about one session that does not depend on the replay minute."""
+def _prep(day, step=5):
+    """Everything about one session that does not depend on the replay minute (SQLite DB first, 5m pickle fallback)."""
+    cache_key = (day, int(step))
     with LOCK:
-        if day in _DAY:
-            _DAY.move_to_end(day)
-            return _DAY[day]
+        if cache_key in _DAY:
+            _DAY.move_to_end(cache_key)
+            return _DAY[cache_key]
     d0 = Date.fromisoformat(day)
+    db_bars = ST.load_session_candles(day, interval_min=step)
     meta = F.STATE.get("meta") or {}
-    syms = list(meta) or [p.stem for p in (BARS / "5m").glob("*.pkl") if p.stem not in IDX]
+    syms = sorted(set(meta) | {s for s in db_bars if s not in IDX} | {p.stem for p in (BARS / "5m").glob("*.pkl") if p.stem not in IDX})
     out = {}
     for s in syms + list(IDX):
-        b5, b1 = _load(s, "5m"), _load(s, "1d")
-        if b5 is None or not len(b5):
-            continue
-        dd = b5[b5.index.date == d0]
-        if len(dd) < 3:
+        b1 = _load(s, "1d")
+        dd = db_bars.get(s)
+        b5 = None
+        if dd is None or not len(dd):
+            b5 = _load(s, "5m")
+            if b5 is not None and len(b5):
+                dd = b5[b5.index.date == d0]
+        if dd is None or len(dd) < (1 if step == 1 and s in db_bars else 3):
             continue
         dd = dd[~dd.index.duplicated()]
         m = _minutes(dd.index)
@@ -76,52 +82,58 @@ def _prep(day):
                 r = ((past["high"] - past["low"]) / past["close"] * 100).tail(20)
                 rng = float(r.mean()) if len(r) >= 5 else None
         if prev is None:                                          # fall back to the last 5-minute close before the day
-            before = b5[b5.index.date < d0]
-            prev = float(before["close"].iloc[-1]) if len(before) else None
+            if b5 is None:
+                b5 = _load(s, "5m")
+            if b5 is not None and len(b5):
+                before = b5[b5.index.date < d0]
+                prev = float(before["close"].iloc[-1]) if len(before) else None
+            if prev is None:
+                prev = float(dd["open"].iloc[0])
         out[s] = {"bars": dd[["open", "high", "low", "close"]].astype(float), "m": np.asarray(m), "open": float(dd["open"].iloc[0]),
                   "prev": prev, "pdh": pdh, "pdl": pdl, "range": rng}
     with LOCK:
-        _DAY[day] = out
+        _DAY[cache_key] = out
         while len(_DAY) > 4:
             _DAY.popitem(last=False)
     return out
 
 
-def _upto(x, minute):
-    """Bars that have closed by `minute` (a 5-minute bar starting at k closes at k+5)."""
-    keep = x["m"] + 5 <= max(minute, 5)
+def _upto(x, minute, step=5):
+    """Bars that have closed by `minute` (a bar starting at k closes at k+step)."""
+    keep = x["m"] + step <= max(minute, step)
     return x["bars"][keep], x["m"][keep]
 
 
-def _path(bars, mins, base):
+def _path(bars, mins, base, step=5):
     if not len(bars) or not base:
         return []
     pts = [[0, round((float(bars["open"].iloc[0]) / base - 1) * 100, 3)]]
-    pts += [[int(min(375, k + 5)), round((float(c) / base - 1) * 100, 3)] for k, c in zip(mins, bars["close"].values)]
+    pts += [[int(min(375, k + step)), round((float(c) / base - 1) * 100, 3)] for k, c in zip(mins, bars["close"].values)]
     return pts
 
 
-def frame(day, minute):
-    minute = int(max(5, min(375, (int(minute) // 5) * 5)))
-    key = (day, minute)
+def frame(day, minute, step=5):
+    step = 1 if int(step) == 1 else 5
+    minute = int(max(step, min(375, (int(minute) // step) * step)))
+    key = (day, minute, step)
     with LOCK:
         if key in _FRAME:
             _FRAME.move_to_end(key)
             return _FRAME[key]
-    P = _prep(day)
+    P = _prep(day, step=step)
     meta = F.STATE.get("meta") or {}
     ind = F.STATE.get("industry") or {}
     stocks = {}
     for s, x in P.items():
         if s in IDX:
             continue
-        b, mins = _upto(x, minute)
+        b, mins = _upto(x, minute, step=step)
         if not len(b) or not x["prev"]:
             continue
         ltp, opn = float(b["close"].iloc[-1]), x["open"]
         fo = (ltp / opn - 1) * 100
         nm = (meta.get(s) or {}).get("name") or s
-        p = _path(b, mins, opn)
+        p = _path(b, mins, opn, step=step)
         row = {"sym": s, "name": nm, "sector": F.sector_of(s, ind.get(s, "")), "ltp": round(ltp, 2),
                "pct": round((ltp / x["prev"] - 1) * 100, 2), "from_open": round(fo, 2), "disp": round(fo / (x["range"] or 2.0), 2),
                "path": p, "value_cr": (meta.get(s) or {}).get("value_cr"), "ffmc": (meta.get(s) or {}).get("ffmc", 0),
@@ -139,7 +151,7 @@ def frame(day, minute):
             r["rank"], r["side"] = i + 1, side
     # structure for the 40 stocks in the tiles
     for r in bull[:20] + bear[:20]:
-        b, _ = _upto(P[r["sym"]], minute)
+        b, _ = _upto(P[r["sym"]], minute, step=step)
         rd = F._read(b.assign(volume=0.0))
         r["read"] = rd and {k: rd[k] for k in ("struct", "ob", "fvg", "ev")}
     idx = {}
@@ -147,12 +159,12 @@ def frame(day, minute):
         x = P.get(k)
         if not x:
             continue
-        b, mins = _upto(x, minute)
+        b, mins = _upto(x, minute, step=step)
         if not len(b):
             continue
         ltp = float(b["close"].iloc[-1])
         idx[k] = {"ltp": round(ltp, 2), "pct": round((ltp / x["prev"] - 1) * 100, 2) if x["prev"] else None,
-                  "from_open": round((ltp / x["open"] - 1) * 100, 2), "path": _path(b, mins, x["open"]),
+                  "from_open": round((ltp / x["open"] - 1) * 100, 2), "path": _path(b, mins, x["open"], step=step),
                   "bars": [[round(float(v), 2) for v in r] for r in b.values],
                   "read": F._read(b.assign(volume=0.0)),
                   "expiry": None, "delay": None}

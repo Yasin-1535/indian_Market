@@ -72,6 +72,46 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
 .note{color:var(--muted);font-size:11px;margin-top:10px;line-height:1.5}
 .flash{animation:fl 1s}@keyframes fl{0%{background:#fff3b0}100%{background:transparent}}
 .tw{overflow-x:auto}
+.exbtn{background:#2563eb;color:#fff;border:0;border-radius:6px;padding:3px 9px;font:600 10.5px Inter,system-ui,sans-serif;cursor:pointer;margin-left:6px;transition:background .15s}
+.exbtn:hover{background:#1d4ed8}
+.btnlite{background:#fff;color:#141a26;border:1px solid var(--line);border-radius:8px;padding:5px 11px;font:600 11.5px Inter,system-ui,sans-serif;cursor:pointer}
+.btnlite:hover{border-color:#2563eb;color:#2563eb}
+.btnlite.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.jbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.jpills{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.jstat{background:#f6f8fb;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:11.5px}
+.jstat b{font-family:"JetBrains Mono",monospace}
+table.jtbl{width:100%;border-collapse:collapse;font-size:11.5px}
+.jtbl th{font-size:10px;color:var(--muted);text-align:right;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap;text-transform:uppercase;letter-spacing:.35px}
+.jtbl th:first-child,.jtbl td:first-child,.jtbl th:nth-child(2),.jtbl td:nth-child(2){text-align:left}
+.jtbl td{padding:7px 6px;text-align:right;border-bottom:1px solid #eef1f5;font-family:"JetBrains Mono",monospace;vertical-align:middle;white-space:nowrap}
+.jtbl td:first-child,.jtbl td:nth-child(2){font-family:Inter}
+.jin{width:82px;padding:4px 6px;border:1px solid #cfd5df;border-radius:6px;font:600 11.5px "JetBrains Mono",monospace;text-align:right}
+.jact{display:inline-flex;gap:4px;align-items:center}
+.jbtn{border:1px solid #cfd5df;background:#fff;border-radius:6px;padding:3px 7px;font:600 10.5px Inter,system-ui,sans-serif;cursor:pointer}
+.jbtn:hover{border-color:#2563eb;color:#2563eb}
+.jbtn.p{background:#2563eb;border-color:#2563eb;color:#fff}
+.jbtn.d{border-color:#f3c3c9;color:#9b1c2e}
+.jbtn.d:hover{background:#fdecef}
+#exmodal{position:fixed;inset:0;z-index:250;display:none;align-items:center;justify-content:center;background:rgba(15,20,30,.5);padding:20px}
+#exmodal.on{display:flex}
+.exbox{width:min(540px,100%);background:#fff;border-radius:14px;box-shadow:0 30px 70px -25px rgba(0,0,0,.45);padding:18px 20px;border:1px solid var(--line)}
+.exhd{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #eef1f5;padding-bottom:10px}
+.exhd h3{margin:0;font:700 20px "Barlow Condensed",sans-serif;letter-spacing:.4px}
+.exx{border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer}
+.exseg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.exmode{border:1.5px solid var(--line);border-radius:9px;padding:9px 10px;cursor:pointer;background:#fff;text-align:left;font:600 12px Inter,system-ui,sans-serif}
+.exmode small{display:block;font:500 10.5px Inter,system-ui,sans-serif;color:var(--muted);margin-top:2px}
+.exmode.on{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}
+.exfields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.exfields label{display:block;font:600 11px Inter,system-ui,sans-serif;color:var(--muted);margin-bottom:3px}
+.exfields input{width:100%;padding:7px 9px;border:1px solid #cfd5df;border-radius:7px;font:600 12.5px "JetBrains Mono",monospace}
+.exsummary{margin-top:12px;background:#f6f8fb;border:1px solid var(--line);border-radius:9px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11.5px}
+.exsummary div b{font-family:"JetBrains Mono",monospace;float:right}
+.exmsg{margin-top:10px;border-radius:7px;padding:8px 10px;font-size:11.5px;display:none}
+.exmsg.ok{display:block;background:#e8f6ee;color:#17603a}
+.exmsg.err{display:block;background:#fdecef;color:#9b1c2e}
+.exft{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 @media (max-width:1200px){.prof{grid-template-columns:repeat(3,minmax(0,1fr))}.find{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1000px){.grid,.g3{grid-template-columns:1fr}.prof{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -81,7 +121,10 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
   <div class="top">
     <div><h1>SWING <span>LAB</span></h1>
       <div class="sub">Holds of 2–40 days in delivery, tested on 5 years of NSE stocks after every cost. Click any stock on this page: its chart opens on the daily view with every past trade, the setup right now and its risk:reward.</div></div>
-    <div class="badges" id="badges"></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div class="badges" id="badges"></div>
+      <button class="btnlite" id="lab-alert-btn" type="button">Alerts &amp; Sizing</button>
+    </div>
   </div>
   <div class="verdict" id="verdict">Loading…</div>
 
@@ -115,6 +158,20 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
       <div class="list" id="best"></div></div>
   </div>
 
+  <div class="sec">OPEN TRADES · ACTIVE PORTFOLIO &amp; SLIPPAGE JOURNAL <small id="jnote">tracked in SQLite with real-time MTM &amp; Indian CNC delivery charges</small></div>
+  <div class="card tw" style="margin-top:10px" id="journal-card">
+    <div class="jbar">
+      <div class="jpills" id="j-sum"></div>
+      <div class="jact">
+        <button class="btnlite on" type="button" data-jflt="ACTIVE">Open &amp; Staged</button>
+        <button class="btnlite" type="button" data-jflt="ALL">All Trades</button>
+        <button class="btnlite" type="button" data-jflt="CLOSED">Closed</button>
+        <button class="btnlite" type="button" id="j-refresh">Refresh</button>
+      </div>
+    </div>
+    <div id="j-wrap"><div class="empty">Loading live portfolio journal…</div></div>
+  </div>
+
   <div class="sec">WHAT KIND OF STOCKS IT WORKS IN <small>average net per trade of the system's 2,300+ trades, by type</small></div>
   <div class="prof" id="prof"></div>
   <div class="note" id="profnote"></div>
@@ -128,12 +185,40 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
   <div class="find" id="swrob"></div>
   <div class="note" id="foot"></div>
 </main>
+<div id="exmodal" role="dialog" aria-modal="true" aria-labelledby="ex-title">
+  <div class="exbox">
+    <div class="exhd">
+      <h3 id="ex-title">Stage Swing Trade</h3>
+      <button class="exx" type="button" id="ex-close" aria-label="Close">×</button>
+    </div>
+    <div class="muted" id="ex-sub" style="font-size:11.5px;margin-top:4px"></div>
+    <div class="exseg">
+      <button type="button" class="exmode on" id="ex-m-paper">PAPER Mode<small>Instant SQLite open position &amp; MTM tracker</small></button>
+      <button type="button" class="exmode" id="ex-m-live">LIVE_GTT Mode<small id="ex-angel-st">Angel One CNC order + SL &amp; 3R GTT legs</small></button>
+    </div>
+    <div class="exfields">
+      <div><label for="ex-qty">Quantity (Shares)</label><input id="ex-qty" type="number" min="1" step="1"></div>
+      <div><label for="ex-entry">Planned Entry (₹)</label><input id="ex-entry" type="number" min="0.05" step="0.05"></div>
+      <div><label for="ex-sl">Initial Stop-Loss (₹)</label><input id="ex-sl" type="number" min="0.05" step="0.05"></div>
+      <div><label for="ex-tgt">3R Target (₹)</label><input id="ex-tgt" type="number" min="0.05" step="0.05"></div>
+    </div>
+    <div class="exsummary" id="ex-sum"></div>
+    <div class="exmsg" id="ex-msg"></div>
+    <div class="exft">
+      <button type="button" class="btnlite" id="ex-cancel">Cancel</button>
+      <button type="button" class="btnlite on" id="ex-confirm">Confirm &amp; Stage Trade</button>
+    </div>
+  </div>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const sg = v => v == null ? "–" : (v > 0 ? "+" : "") + v;
 const show = (sym, strat) => window.labShow && window.labShow(sym, strat || "candidate", "1d");
+const HDRS = {"Content-Type": "application/json", "X-Requested-With": "marketlab"};
 let SWD = null, SWC = null, SWH = null, PREV = "";
+let JDATA = {trades: [], summary: {}}, JFLT = "ACTIVE", TCFG = {capital_base: 100000, allocation_pct: 10};
+let EXCTX = {symbol: "", strategy: "VCP tightening break", mode: "PAPER", angelReady: false};
 
 async function load() {
   try { SWD = await (await fetch("/api/lab/swing")).json(); } catch (e) { $("verdict").textContent = "The lab is not answering."; return; }
@@ -151,35 +236,158 @@ async function load() {
   $("why").innerHTML = `<b>Why the line goes flat:</b> those are cash periods, not missing data. When Nifty closes under its 200-day average the system stops buying and lets open trades finish, so the account sits in cash (grey bands: ${off} of ${c.regime.length} days, whenever Nifty was under its 200-day average). `
     + `The ${c.skipped.n} VCP breakouts it skipped in those periods averaged only ${sg(c.skipped.avg)}% each after costs, ${c.nofilter ? `while the filter changed the worst drawdown from ${c.nofilter["maxDD%"]}% (no filter) to ${m["maxDD%"]}%` : `with a worst drawdown of ${m["maxDD%"]}%`}. *2022 = Nov–Dec only.`;
   SWC = {lines: [c.curve, c.curve_ew, c.curve_nifty], regime: c.regime, t0: performance.now()};
-  profile(); board(); robust(); radar();
+  profile(); board(); robust(); await loadTradingCfg(); await loadJournal(); radar();
   $("foot").textContent = `Research built ${SWD.built.replace("T", " ")} · Yahoo daily bars (5 years), NSE's Nifty 500 and F&O lists · entry at the next day's open, stop checked before target, gaps through the stop fill at the open · ₹10 lakh, 10 slots of 10% · a research tool, not investment advice.`;
 }
 
+async function loadTradingCfg() {
+  try { TCFG = await (await fetch("/api/settings/trading", {cache: "no-store"})).json(); } catch (e) {}
+  try { const rt = await (await fetch("/api/rt/status", {cache: "no-store"})).json(); EXCTX.angelReady = Boolean(rt.has_keys); } catch (e) {}
+}
+
+function calcDeliveryCost(buyVal, sellVal) {
+  const turn = Math.max(0, buyVal) + Math.max(0, sellVal);
+  const stt = 0.001 * turn;
+  const txn = 0.0000297 * turn;
+  const sebi = 0.000001 * turn;
+  const stamp = 0.00015 * Math.max(0, buyVal);
+  const gst = 0.18 * (txn + sebi);
+  return {stt, txn, sebi, stamp, gst, total: stt + txn + sebi + stamp + gst};
+}
+
+function renderExecSummary() {
+  const qty = Math.max(1, parseInt($("ex-qty").value || "1", 10) || 1);
+  const entry = Math.max(0.05, parseFloat($("ex-entry").value || "0") || 0);
+  const sl = Math.max(0.05, parseFloat($("ex-sl").value || "0") || 0);
+  const tgt = Math.max(0.05, parseFloat($("ex-tgt").value || "0") || 0);
+  const exp = qty * entry;
+  const risk = Math.max(0, entry - sl) * qty;
+  const rew = Math.max(0, tgt - entry) * qty;
+  const chg = calcDeliveryCost(exp, exp);
+  const cap = Number(TCFG.capital_base || 100000);
+  $("ex-sum").innerHTML =
+    `<div>Calculated Qty <b>${qty} shares</b></div>` +
+    `<div>Capital Exposure <b>₹${exp.toLocaleString("en-IN", {maximumFractionDigits: 2})} (${(exp / cap * 100).toFixed(1)}%)</b></div>` +
+    `<div>SL / Max Risk <b class="down">₹${risk.toLocaleString("en-IN", {maximumFractionDigits: 2})} (${(risk / cap * 100).toFixed(2)}%)</b></div>` +
+    `<div>3R Target Reward <b class="up">₹${rew.toLocaleString("en-IN", {maximumFractionDigits: 2})}</b></div>` +
+    `<div style="grid-column:1/-1">Est. Delivery Charges <b>₹${chg.total.toFixed(2)}</b><div class="muted" style="font-size:10.5px;margin-top:2px">STT ₹${chg.stt.toFixed(2)} · Stamp ₹${chg.stamp.toFixed(2)} · NSE Txn ₹${chg.txn.toFixed(2)} · SEBI ₹${chg.sebi.toFixed(2)} · GST ₹${chg.gst.toFixed(2)}</div></div>`;
+}
+
+function setExecMode(mode) {
+  EXCTX.mode = mode;
+  $("ex-m-paper").classList.toggle("on", mode === "PAPER");
+  $("ex-m-live").classList.toggle("on", mode === "LIVE_GTT");
+  $("ex-angel-st").textContent = EXCTX.angelReady
+    ? "Angel One CNC order + SL & 3R GTT legs (keys ready)"
+    : "Angel One SmartAPI keys not configured in data/settings.json";
+}
+
+function openExecuteModal(sym, entry, sl, tgt) {
+  EXCTX.symbol = sym;
+  EXCTX.strategy = (SWD && SWD.candidate && SWD.candidate.strat) || "VCP tightening break";
+  const budget = Number(TCFG.capital_base || 100000) * Number(TCFG.allocation_pct || 10) / 100;
+  const qty = Math.max(1, Math.floor(budget / Math.max(0.05, entry)));
+  const r = Math.max(0.05, entry - sl);
+  const t3 = tgt && tgt > entry ? tgt : +(entry + 3 * r).toFixed(2);
+  $("ex-title").textContent = `Stage ${sym} · Delivery CNC`;
+  $("ex-sub").textContent = `${EXCTX.strategy} · Sizing from ₹${Number(TCFG.capital_base || 100000).toLocaleString("en-IN")} (${TCFG.allocation_pct || 10}% slice)`;
+  $("ex-qty").value = qty;
+  $("ex-entry").value = entry.toFixed(2);
+  $("ex-sl").value = sl.toFixed(2);
+  $("ex-tgt").value = t3.toFixed(2);
+  $("ex-msg").className = "exmsg";
+  $("ex-msg").textContent = "";
+  setExecMode("PAPER");
+  renderExecSummary();
+  $("exmodal").classList.add("on");
+}
+
+function renderJournal() {
+  const s = JDATA.summary || {};
+  $("j-sum").innerHTML = [
+    ["Open", s.open_count ?? 0, ""],
+    ["Staged", s.staged_count ?? 0, ""],
+    ["Invested", "₹" + Number(s.total_invested || 0).toLocaleString("en-IN", {maximumFractionDigits: 0}), ""],
+    ["Live Unrealized", `${(s.unrealized_pnl || 0) >= 0 ? "+" : ""}₹${Number(s.unrealized_pnl || 0).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`, (s.unrealized_pnl || 0) >= 0 ? "up" : "down"],
+    ["Realized", `${(s.realized_pnl || 0) >= 0 ? "+" : ""}₹${Number(s.realized_pnl || 0).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}`, (s.realized_pnl || 0) >= 0 ? "up" : "down"],
+    ["Est Charges", "₹" + Number(s.total_charges || 0).toFixed(2), ""],
+  ].map(([k, v, cls]) => `<span class="jstat">${k} <b class="${cls}">${v}</b></span>`).join("");
+
+  const all = JDATA.trades || [];
+  const rows = JFLT === "ACTIVE" ? all.filter(r => r.status !== "CLOSED") : JFLT === "CLOSED" ? all.filter(r => r.status === "CLOSED") : all;
+  if (!rows.length) {
+    $("j-wrap").innerHTML = `<div class="empty">No ${JFLT === "CLOSED" ? "closed" : "open or staged"} trades yet. Click <b>Execute</b> on any Setup Ready card above to stage a PAPER or LIVE_GTT trade.</div>`;
+    return;
+  }
+  const fmtDt = ts => ts ? new Date(ts * 1000).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"}) : "–";
+  $("j-wrap").innerHTML = `<table class="jtbl"><thead><tr><th>Symbol / Strategy</th><th>Mode / Status</th><th>Qty</th><th>Planned</th><th>Actual Fill / Slip</th><th>Live LTP</th><th>Trailing SL</th><th>3R Target</th><th>Charges (INR)</th><th>Net P&amp;L</th><th>Actions</th></tr></thead><tbody>` +
+    rows.map(r => {
+      const closed = r.status === "CLOSED";
+      const pnl = closed ? Number(r.realized_pnl || 0) : Number(r.unrealized_pnl || 0);
+      const cls = pnl >= 0 ? "up" : "down";
+      const pillCls = r.status === "OPEN" ? "g" : r.status === "STAGED" ? "b" : "n";
+      const cb = r.charges_breakdown || {};
+      const chgTip = `STT ₹${cb.stt ?? 0} · Stamp ₹${cb.stamp_duty ?? 0} · NSE ₹${cb.nse_txn ?? 0} · SEBI ₹${cb.sebi ?? 0} · GST ₹${cb.gst ?? 0}`;
+      const brokerTag = r.broker_order_id ? `<div class="muted" style="font-size:10px">ORD ${esc(r.broker_order_id)} ${r.gtt_rule_id ? "· GTT " + esc(r.gtt_rule_id) : ""}</div>` : "";
+      return `<tr data-id="${r.id}">
+        <td><a href="#" data-chart="${esc(r.symbol)}" style="font-weight:700;color:var(--ink);text-decoration:none">${esc(r.symbol)}</a><div class="muted" style="font-size:10.5px">${esc(r.strategy)} · ${fmtDt(r.opened_at)}</div></td>
+        <td><span class="pill ${pillCls}">${esc(r.mode)}</span> <span class="pill ${pillCls}">${esc(r.status)}</span>${brokerTag}</td>
+        <td>${r.qty}</td>
+        <td>₹${Number(r.planned_entry).toFixed(2)}</td>
+        <td>${closed ? `₹${Number(r.fill_price).toFixed(2)}` : `<input class="jin" data-fill="${r.id}" type="number" step="0.05" value="${Number(r.fill_price).toFixed(2)}">`}<div class="muted" style="font-size:10px">slip ${sg(Number(r.slippage || 0).toFixed(2))} (₹${sg(Number(r.slippage_rs || 0).toFixed(1))})</div></td>
+        <td>${r.ltp != null ? `₹${Number(r.ltp).toFixed(2)}` : "–"}<div class="muted" style="font-size:10px">${esc(r.price_source || "")}</div></td>
+        <td>${closed ? `₹${Number(r.trailing_sl).toFixed(2)}` : `<input class="jin" data-tsl="${r.id}" type="number" step="0.05" value="${Number(r.trailing_sl).toFixed(2)}">`}</td>
+        <td>${r.target_3r != null ? `₹${Number(r.target_3r).toFixed(2)}` : "–"}</td>
+        <td title="${esc(chgTip)}">₹${Number(r.charges_est || 0).toFixed(2)}</td>
+        <td class="${cls}">${pnl >= 0 ? "+" : ""}₹${pnl.toFixed(2)}${closed ? "" : `<div style="font-size:10px">${sg(r.unrealized_pct)}% · ${sg(r.live_r)}R</div>`}</td>
+        <td><div class="jact">
+          ${closed ? "" : `<button type="button" class="jbtn p" data-save="${r.id}">Save</button><button type="button" class="jbtn" data-close="${r.id}" data-ltp="${r.ltp ?? r.fill_price}">Close</button>`}
+          <button type="button" class="jbtn d" data-del="${r.id}">Del</button>
+        </div></td>
+      </tr>`;
+    }).join("") + `</tbody></table>`;
+}
+
+async function loadJournal(force = false) {
+  try {
+    JDATA = await (await fetch("/api/journal/trades", {cache: "no-store"})).json();
+    if (force || !($("j-wrap") && $("j-wrap").querySelector("input:focus"))) {
+      renderJournal();
+    }
+    radar();
+  } catch (e) {}
+}
+
 function radar() {
-  const L = SWD.live;
+  const L = SWD && SWD.live;
   if (!L) { $("swmk").innerHTML = '<div class="empty">Scanning the universe…</div>'; return; }
   $("swmk").innerHTML = `<div class="mk ${L.mkt_up ? "on" : "off"}"><span class="d"></span><span><b>Market filter ${L.mkt_up ? "ON: new buys allowed" : "OFF: no new buys"}</b><br>Nifty ${L.nifty.toLocaleString("en-IN")} vs 200-DMA ${L.nifty_200.toLocaleString("en-IN")} (${sg(+((L.nifty / L.nifty_200 - 1) * 100).toFixed(1))}%)</span></div>`;
   $("radt").textContent = "· scanned " + new Date(L.time * 1000).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"}) + " IST · refreshed after every close";
   const filt = L.mkt_up ? "" : '<span class="pill r">FILTER OFF</span>';
   const maxd = Math.max(5, ...L.forming.map(x => x.dist_pct));
   $("nform").textContent = L.forming.length;
-  $("form").innerHTML = L.forming.map(x => `<div class="row" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="pill b">READY</span>${filt}</span><span class="r">buy &gt; ₹${x.trigger}</span>
+  $("form").innerHTML = L.forming.map(x => `<div class="row" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="pill b">READY</span>${filt}</span><span class="r">buy &gt; ₹${x.trigger} <button type="button" class="exbtn" data-exec="${esc(x.sym)}" data-entry="${x.trigger}" data-sl="${x.stop}" data-tgt="${x.target}">Execute</button></span>
     <span class="m">now ₹${x.close} · ${x.dist_pct}% to trigger · SL ₹${x.stop} · T ₹${x.target} · risk ${x.risk_pct}% · 1:3 · RS ${sg(x.rs63)}</span><div class="dist"><i style="width:${Math.max(4, 100 - x.dist_pct / maxd * 100)}%"></i></div></div>`).join("")
     || '<div class="empty">No stock is in a ready VCP base right now. In a weak market (Nifty under its 200-DMA) very few stocks hold near their highs.</div>';
   const tm = t => new Date(t * 1000).toLocaleDateString("en-IN", {timeZone: "Asia/Kolkata", day: "2-digit", month: "short"});
-  const trig = L.signals.map(x => `<div class="row live" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="pill b">TRIGGERED</span>${filt}</span><span class="r">buy ~₹${x.p_in}</span>
+  const jOpen = (JDATA.trades || []).filter(t => t.status === "OPEN" || t.status === "STAGED");
+  const trig = L.signals.map(x => `<div class="row live" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="pill b">TRIGGERED</span>${filt}</span><span class="r">buy ~₹${x.p_in} <button type="button" class="exbtn" data-exec="${esc(x.sym)}" data-entry="${x.p_in}" data-sl="${x.stop}" data-tgt="${x.target || ""}">Execute</button></span>
       <span class="m">at the next open · SL ₹${x.stop} · T ₹${x.target} · RS ${sg(x.rs63)}</span></div>`)
-    .concat(L.open.map(x => `<div class="row" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="pill g">OPEN</span></span><span class="r ${x.p_out >= x.p_in ? "up" : "down"}">${sg(+((x.p_out / x.p_in - 1) * 100).toFixed(1))}%</span>
-      <span class="m">since ${tm(x.t_in)} · in ₹${x.p_in} · now ₹${x.p_out} · SL ₹${x.stop} · T ₹${x.target}</span></div>`))
+    .concat(jOpen.map(x => `<div class="row" data-s="${esc(x.symbol)}"><span class="s">${esc(x.symbol)} <span class="pill ${x.status === "OPEN" ? "g" : "b"}">${esc(x.status)}</span></span><span class="r ${(x.unrealized_pnl || 0) >= 0 ? "up" : "down"}">${sg(x.unrealized_pct)}%</span>
+      <span class="m">${esc(x.mode)} · ${x.qty} qty · in ₹${Number(x.fill_price).toFixed(2)} · ltp ₹${x.ltp != null ? Number(x.ltp).toFixed(2) : "–"} · TSL ₹${Number(x.trailing_sl).toFixed(2)}</span></div>`))
     .concat((L.recent || []).map(x => `<div class="row" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="pill n">CLOSED</span></span><span class="r ${x.pct >= 0 ? "up" : "down"}">${sg(x.pct)}%</span>
       <span class="m">${tm(x.t_in)} → ${tm(x.t_out)} · ₹${x.p_in} → ₹${x.p_out} · ${sg(x.R)}R</span></div>`)).join("");
-  $("ntrig").textContent = `${L.signals.length} triggered · ${L.open.length} open`;
-  $("trig").innerHTML = trig || '<div class="empty">Nothing triggered or open. With the market filter off the system is in cash.</div>';
+  $("ntrig").textContent = `${L.signals.length} triggered · ${jOpen.length} open`;
+  $("trig").innerHTML = trig || '<div class="empty">Nothing triggered or open. Stage a trade from Setup Ready to track live P&amp;L here.</div>';
   const B = SWD.best_stocks || [], mx = Math.max(...B.map(x => x.avg), 1);
   $("nbest").textContent = B.length;
   $("best").innerHTML = B.map(x => `<div class="row" data-s="${esc(x.sym)}"><span class="s">${esc(x.sym)} <span class="muted" style="font-weight:500;font-size:10.5px">${esc(x.sector)}</span></span><span class="r up">${sg(x.avg)}% / trade</span>
     <span class="m">${x.n} trades · ${x.win}% won · total ${sg(x.tot)}%</span><div class="dist"><i style="width:${x.avg / mx * 100}%;background:var(--up)"></i></div></div>`).join("");
   document.querySelectorAll("#form .row, #trig .row, #best .row").forEach(r => r.onclick = () => show(r.dataset.s));
+  document.querySelectorAll("button[data-exec]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    openExecuteModal(b.dataset.exec, parseFloat(b.dataset.entry), parseFloat(b.dataset.sl), parseFloat(b.dataset.tgt || "0"));
+  });
 }
 
 function profile() {
@@ -258,7 +466,114 @@ $("swcv").onmousemove = e => {
 };
 $("swcv").onmouseleave = () => { SWH = null; $("swtip").style.display = "none"; };
 requestAnimationFrame(draw);
+$("lab-alert-btn").onclick = async () => {
+  if (window.openTradingSettings) { window.openTradingSettings(); return; }
+  const r = await fetch("/api/alerts/test", {method: "POST", headers: HDRS, body: "{}"});
+  const d = await r.json();
+  $("jnote").textContent = d.ok ? `Test Alert Ready (${(d.items || []).length} setup)` : (d.error || "Test alert failed");
+};
+$("ex-close").onclick = $("ex-cancel").onclick = () => $("exmodal").classList.remove("on");
+$("exmodal").onclick = e => { if (e.target === $("exmodal")) $("exmodal").classList.remove("on"); };
+$("ex-m-paper").onclick = () => setExecMode("PAPER");
+$("ex-m-live").onclick = () => setExecMode("LIVE_GTT");
+["ex-qty", "ex-entry", "ex-sl", "ex-tgt"].forEach(id => {
+  $(id).addEventListener("input", () => {
+    if (id === "ex-entry" || id === "ex-sl") {
+      const e = parseFloat($("ex-entry").value || "0"), sl = parseFloat($("ex-sl").value || "0");
+      if (e > sl && sl > 0) $("ex-tgt").value = (e + 3 * (e - sl)).toFixed(2);
+    }
+    renderExecSummary();
+  });
+});
+$("ex-confirm").onclick = async () => {
+  const b = $("ex-confirm"), msg = $("ex-msg");
+  b.disabled = true;
+  msg.className = "exmsg ok"; msg.textContent = "Staging order…";
+  try {
+    const res = await fetch("/api/orders/stage", {
+      method: "POST", headers: HDRS,
+      body: JSON.stringify({
+        symbol: EXCTX.symbol,
+        strategy: EXCTX.strategy,
+        mode: EXCTX.mode,
+        qty: parseInt($("ex-qty").value, 10),
+        entry: parseFloat($("ex-entry").value),
+        sl: parseFloat($("ex-sl").value),
+        target_3r: parseFloat($("ex-tgt").value),
+      }),
+    });
+    const d = await res.json();
+    if (!res.ok || !d.ok) throw new Error(d.error || ("HTTP " + res.status));
+    $("exmodal").classList.remove("on");
+    await loadJournal();
+  } catch (err) { msg.className = "exmsg err"; msg.textContent = err.message; }
+  b.disabled = false;
+};
+document.querySelectorAll("button[data-jflt]").forEach(btn => {
+  btn.onclick = () => {
+    JFLT = btn.dataset.jflt;
+    document.querySelectorAll("button[data-jflt]").forEach(x => x.classList.toggle("on", x === btn));
+    renderJournal();
+  };
+});
+$("j-refresh").onclick = loadJournal;
+$("j-wrap").onclick = async e => {
+  const ch = e.target.closest("a[data-chart]");
+  if (ch) { e.preventDefault(); show(ch.dataset.chart); return; }
+  const saveB = e.target.closest("button[data-save]");
+  if (saveB) {
+    const id = saveB.dataset.save;
+    const fillIn = $("j-wrap").querySelector(`input[data-fill="${id}"]`);
+    const tslIn = $("j-wrap").querySelector(`input[data-tsl="${id}"]`);
+    saveB.disabled = true;
+    try {
+      const r = await fetch(`/api/journal/trades/${id}`, {
+        method: "PATCH", headers: HDRS,
+        body: JSON.stringify({
+          actual_fill: fillIn ? parseFloat(fillIn.value) : undefined,
+          trailing_sl: tslIn ? parseFloat(tslIn.value) : undefined,
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || "Save failed");
+      await loadJournal();
+    } catch (err) { $("jnote").textContent = "Update error: " + err.message; }
+    saveB.disabled = false;
+    return;
+  }
+  const closeB = e.target.closest("button[data-close]");
+  if (closeB) {
+    const id = closeB.dataset.close;
+    const ltp = parseFloat(closeB.dataset.ltp || "0");
+    closeB.disabled = true;
+    try {
+      const r = await fetch(`/api/journal/trades/${id}`, {
+        method: "PATCH", headers: HDRS,
+        body: JSON.stringify({status: "CLOSED", exit_price: ltp > 0 ? ltp : undefined}),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || "Close failed");
+      await loadJournal();
+    } catch (err) { $("jnote").textContent = "Close error: " + err.message; }
+    closeB.disabled = false;
+    return;
+  }
+  const delB = e.target.closest("button[data-del]");
+  if (delB) {
+    const id = delB.dataset.del;
+    delB.disabled = true;
+    try {
+      const r = await fetch(`/api/journal/trades/${id}`, {method: "DELETE", headers: HDRS});
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || "Delete failed");
+      await loadJournal();
+    } catch (err) { $("jnote").textContent = "Delete error: " + err.message; }
+    delB.disabled = false;
+  }
+};
+window.addEventListener("trading-settings-updated", e => { if (e.detail) TCFG = e.detail; });
 load();
+setInterval(loadJournal, 5000);
 setInterval(async () => {
   try { const s = await (await fetch("/api/lab/swing")).json(); if (!SWD || !s.live) return;
     const key = JSON.stringify(s.live); if (key !== PREV) { const first = !PREV; PREV = key; SWD.live = s.live; radar();

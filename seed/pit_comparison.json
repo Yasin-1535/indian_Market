@@ -1,0 +1,515 @@
+{
+  "generated_at": "2026-12-15T12:28:17+05:30",
+  "corporate_actions_count": 511,
+  "pit_universe_symbols": 477,
+  "unadjusted_total_trades": 623664,
+  "pit_total_trades": 610340,
+  "strategies": [
+    {
+      "strategy": "20-day breakout",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 3376,
+        "pf_trades": 343,
+        "win%": 32.8,
+        "CAGR%": 14.5,
+        "maxDD%": -28.0,
+        "Sharpe": 0.82
+      },
+      "pit_adjusted": {
+        "trades": 3300,
+        "pf_trades": 343,
+        "win%": 33.2,
+        "CAGR%": 12.4,
+        "maxDD%": -30.0,
+        "Sharpe": 0.72
+      },
+      "cagr_delta": -2.1,
+      "maxdd_delta": -2.0
+    },
+    {
+      "strategy": "55-day breakout (Turtle)",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2750,
+        "pf_trades": 294,
+        "win%": 36.6,
+        "CAGR%": 25.5,
+        "maxDD%": -16.8,
+        "Sharpe": 1.33
+      },
+      "pit_adjusted": {
+        "trades": 2692,
+        "pf_trades": 296,
+        "win%": 36.9,
+        "CAGR%": 16.9,
+        "maxDD%": -18.6,
+        "Sharpe": 0.93
+      },
+      "cagr_delta": -8.6,
+      "maxdd_delta": -1.8
+    },
+    {
+      "strategy": "52-week high + volume",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 1982,
+        "pf_trades": 313,
+        "win%": 38.5,
+        "CAGR%": 19.2,
+        "maxDD%": -24.7,
+        "Sharpe": 1.04
+      },
+      "pit_adjusted": {
+        "trades": 1937,
+        "pf_trades": 313,
+        "win%": 38.7,
+        "CAGR%": 19.2,
+        "maxDD%": -27.8,
+        "Sharpe": 1.01
+      },
+      "cagr_delta": 0.0,
+      "maxdd_delta": -3.1
+    },
+    {
+      "strategy": "Pullback to 20 EMA",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 4399,
+        "pf_trades": 382,
+        "win%": 33.1,
+        "CAGR%": 15.2,
+        "maxDD%": -24.3,
+        "Sharpe": 0.88
+      },
+      "pit_adjusted": {
+        "trades": 4299,
+        "pf_trades": 389,
+        "win%": 32.8,
+        "CAGR%": 8.3,
+        "maxDD%": -33.3,
+        "Sharpe": 0.55
+      },
+      "cagr_delta": -6.9,
+      "maxdd_delta": -9.0
+    },
+    {
+      "strategy": "Pullback to 50 SMA",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 5557,
+        "pf_trades": 446,
+        "win%": 28.9,
+        "CAGR%": 13.9,
+        "maxDD%": -20.8,
+        "Sharpe": 0.8
+      },
+      "pit_adjusted": {
+        "trades": 5456,
+        "pf_trades": 423,
+        "win%": 28.7,
+        "CAGR%": 10.1,
+        "maxDD%": -24.7,
+        "Sharpe": 0.64
+      },
+      "cagr_delta": -3.8,
+      "maxdd_delta": -3.9
+    },
+    {
+      "strategy": "RSI(2) dip",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 5704,
+        "pf_trades": 264,
+        "win%": 40.1,
+        "CAGR%": 28.2,
+        "maxDD%": -21.3,
+        "Sharpe": 1.45
+      },
+      "pit_adjusted": {
+        "trades": 5596,
+        "pf_trades": 280,
+        "win%": 40.2,
+        "CAGR%": 26.5,
+        "maxDD%": -24.7,
+        "Sharpe": 1.31
+      },
+      "cagr_delta": -1.7,
+      "maxdd_delta": -3.4
+    },
+    {
+      "strategy": "3 down days in uptrend",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 4246,
+        "pf_trades": 288,
+        "win%": 41.1,
+        "CAGR%": 21.9,
+        "maxDD%": -27.9,
+        "Sharpe": 1.09
+      },
+      "pit_adjusted": {
+        "trades": 4162,
+        "pf_trades": 286,
+        "win%": 40.6,
+        "CAGR%": 16.1,
+        "maxDD%": -28.4,
+        "Sharpe": 0.88
+      },
+      "cagr_delta": -5.8,
+      "maxdd_delta": -0.5
+    },
+    {
+      "strategy": "Close under lower Bollinger",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2596,
+        "pf_trades": 255,
+        "win%": 42.3,
+        "CAGR%": 31.1,
+        "maxDD%": -17.9,
+        "Sharpe": 1.53
+      },
+      "pit_adjusted": {
+        "trades": 2565,
+        "pf_trades": 266,
+        "win%": 42.3,
+        "CAGR%": 21.6,
+        "maxDD%": -18.7,
+        "Sharpe": 1.18
+      },
+      "cagr_delta": -9.5,
+      "maxdd_delta": -0.8
+    },
+    {
+      "strategy": "Volatility squeeze break",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 969,
+        "pf_trades": 301,
+        "win%": 29.3,
+        "CAGR%": 7.1,
+        "maxDD%": -23.7,
+        "Sharpe": 0.51
+      },
+      "pit_adjusted": {
+        "trades": 965,
+        "pf_trades": 306,
+        "win%": 29.0,
+        "CAGR%": 5.6,
+        "maxDD%": -22.5,
+        "Sharpe": 0.43
+      },
+      "cagr_delta": -1.5,
+      "maxdd_delta": 1.2
+    },
+    {
+      "strategy": "NR7 breakout",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 3871,
+        "pf_trades": 453,
+        "win%": 25.6,
+        "CAGR%": 12.9,
+        "maxDD%": -25.3,
+        "Sharpe": 0.76
+      },
+      "pit_adjusted": {
+        "trades": 3772,
+        "pf_trades": 444,
+        "win%": 25.5,
+        "CAGR%": 14.3,
+        "maxDD%": -22.9,
+        "Sharpe": 0.86
+      },
+      "cagr_delta": 1.4,
+      "maxdd_delta": 2.4
+    },
+    {
+      "strategy": "Inside-day breakout",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2454,
+        "pf_trades": 363,
+        "win%": 30.3,
+        "CAGR%": 14.1,
+        "maxDD%": -28.8,
+        "Sharpe": 0.84
+      },
+      "pit_adjusted": {
+        "trades": 2395,
+        "pf_trades": 368,
+        "win%": 30.1,
+        "CAGR%": 19.5,
+        "maxDD%": -29.2,
+        "Sharpe": 1.07
+      },
+      "cagr_delta": 5.4,
+      "maxdd_delta": -0.4
+    },
+    {
+      "strategy": "Bull flag",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 747,
+        "pf_trades": 250,
+        "win%": 34.5,
+        "CAGR%": 22.2,
+        "maxDD%": -16.0,
+        "Sharpe": 1.24
+      },
+      "pit_adjusted": {
+        "trades": 714,
+        "pf_trades": 251,
+        "win%": 33.9,
+        "CAGR%": 25.5,
+        "maxDD%": -15.9,
+        "Sharpe": 1.41
+      },
+      "cagr_delta": 3.3,
+      "maxdd_delta": 0.1
+    },
+    {
+      "strategy": "EMA20/SMA50 cross",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2291,
+        "pf_trades": 280,
+        "win%": 37.6,
+        "CAGR%": 13.1,
+        "maxDD%": -16.7,
+        "Sharpe": 0.93
+      },
+      "pit_adjusted": {
+        "trades": 2236,
+        "pf_trades": 290,
+        "win%": 37.0,
+        "CAGR%": 15.2,
+        "maxDD%": -16.8,
+        "Sharpe": 1.01
+      },
+      "cagr_delta": 2.1,
+      "maxdd_delta": -0.1
+    },
+    {
+      "strategy": "Golden cross",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 855,
+        "pf_trades": 244,
+        "win%": 41.5,
+        "CAGR%": 11.0,
+        "maxDD%": -22.2,
+        "Sharpe": 0.81
+      },
+      "pit_adjusted": {
+        "trades": 789,
+        "pf_trades": 229,
+        "win%": 41.4,
+        "CAGR%": 12.2,
+        "maxDD%": -17.0,
+        "Sharpe": 0.95
+      },
+      "cagr_delta": 1.2,
+      "maxdd_delta": 5.2
+    },
+    {
+      "strategy": "MACD cross > 0",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2772,
+        "pf_trades": 288,
+        "win%": 37.1,
+        "CAGR%": 16.3,
+        "maxDD%": -24.3,
+        "Sharpe": 0.91
+      },
+      "pit_adjusted": {
+        "trades": 2699,
+        "pf_trades": 290,
+        "win%": 37.3,
+        "CAGR%": 15.6,
+        "maxDD%": -25.3,
+        "Sharpe": 0.87
+      },
+      "cagr_delta": -0.7,
+      "maxdd_delta": -1.0
+    },
+    {
+      "strategy": "Supertrend flip",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2683,
+        "pf_trades": 278,
+        "win%": 36.4,
+        "CAGR%": 19.0,
+        "maxDD%": -23.2,
+        "Sharpe": 1.09
+      },
+      "pit_adjusted": {
+        "trades": 2602,
+        "pf_trades": 269,
+        "win%": 36.4,
+        "CAGR%": 12.9,
+        "maxDD%": -19.5,
+        "Sharpe": 0.78
+      },
+      "cagr_delta": -6.1,
+      "maxdd_delta": 3.7
+    },
+    {
+      "strategy": "ADX trend dip-buy",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2238,
+        "pf_trades": 330,
+        "win%": 34.7,
+        "CAGR%": 11.3,
+        "maxDD%": -23.9,
+        "Sharpe": 0.68
+      },
+      "pit_adjusted": {
+        "trades": 2181,
+        "pf_trades": 328,
+        "win%": 34.0,
+        "CAGR%": 10.8,
+        "maxDD%": -24.8,
+        "Sharpe": 0.66
+      },
+      "cagr_delta": -0.5,
+      "maxdd_delta": -0.9
+    },
+    {
+      "strategy": "Bullish engulfing @EMA",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2307,
+        "pf_trades": 417,
+        "win%": 26.2,
+        "CAGR%": 18.2,
+        "maxDD%": -17.1,
+        "Sharpe": 1.08
+      },
+      "pit_adjusted": {
+        "trades": 2247,
+        "pf_trades": 414,
+        "win%": 26.0,
+        "CAGR%": 17.1,
+        "maxDD%": -20.5,
+        "Sharpe": 1.0
+      },
+      "cagr_delta": -1.1,
+      "maxdd_delta": -3.4
+    },
+    {
+      "strategy": "Hammer @MA",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 3662,
+        "pf_trades": 553,
+        "win%": 24.0,
+        "CAGR%": 13.0,
+        "maxDD%": -23.0,
+        "Sharpe": 0.79
+      },
+      "pit_adjusted": {
+        "trades": 3597,
+        "pf_trades": 583,
+        "win%": 23.9,
+        "CAGR%": 8.7,
+        "maxDD%": -29.3,
+        "Sharpe": 0.57
+      },
+      "cagr_delta": -4.3,
+      "maxdd_delta": -6.3
+    },
+    {
+      "strategy": "Pocket pivot",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 3101,
+        "pf_trades": 330,
+        "win%": 34.2,
+        "CAGR%": 9.9,
+        "maxDD%": -32.2,
+        "Sharpe": 0.61
+      },
+      "pit_adjusted": {
+        "trades": 3032,
+        "pf_trades": 328,
+        "win%": 34.0,
+        "CAGR%": 14.4,
+        "maxDD%": -36.0,
+        "Sharpe": 0.83
+      },
+      "cagr_delta": 4.5,
+      "maxdd_delta": -3.8
+    },
+    {
+      "strategy": "Earnings-style gap & go",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 533,
+        "pf_trades": 294,
+        "win%": 31.1,
+        "CAGR%": 13.2,
+        "maxDD%": -19.6,
+        "Sharpe": 0.8
+      },
+      "pit_adjusted": {
+        "trades": 511,
+        "pf_trades": 295,
+        "win%": 31.1,
+        "CAGR%": 6.4,
+        "maxDD%": -21.1,
+        "Sharpe": 0.45
+      },
+      "cagr_delta": -6.8,
+      "maxdd_delta": -1.5
+    },
+    {
+      "strategy": "VCP tightening break",
+      "exit": "rr3_40",
+      "unadjusted": {
+        "trades": 2332,
+        "pf_trades": 238,
+        "win%": 53.4,
+        "CAGR%": 11.9,
+        "maxDD%": -21.1,
+        "Sharpe": 0.74
+      },
+      "pit_adjusted": {
+        "trades": 2280,
+        "pf_trades": 234,
+        "win%": 53.1,
+        "CAGR%": 17.6,
+        "maxDD%": -18.2,
+        "Sharpe": 1.04
+      },
+      "cagr_delta": 5.7,
+      "maxdd_delta": 2.9
+    },
+    {
+      "strategy": "RS leader dip-buy",
+      "exit": "trail3",
+      "unadjusted": {
+        "trades": 2055,
+        "pf_trades": 315,
+        "win%": 36.1,
+        "CAGR%": 27.4,
+        "maxDD%": -21.9,
+        "Sharpe": 1.31
+      },
+      "pit_adjusted": {
+        "trades": 1991,
+        "pf_trades": 317,
+        "win%": 35.2,
+        "CAGR%": 16.7,
+        "maxDD%": -20.2,
+        "Sharpe": 0.89
+      },
+      "cagr_delta": -10.7,
+      "maxdd_delta": 1.7
+    }
+  ]
+}

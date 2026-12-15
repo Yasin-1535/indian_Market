@@ -17,14 +17,19 @@ import pandas as pd
 
 from sm import feed as F
 from sm import replay as RP
+from sm import smartapi_ws as WS
 from sx import live as L
 from sx import market as M
 from sx import news as N
 from sx import smc
 from sx import universe as U
 from lab import live as LV
+from lab import alerts_scheduler as AL
+from lab import broker_exec as BX
+from lab import journal as J
 from lab import swing_live as SW
 from lab import research as RS
+from lab import storage as ST
 from lab.strategies import STRATEGIES
 from lab import angel as AN
 
@@ -416,12 +421,17 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
     def _local(self):
-        """Settings may be changed only by a page served from this computer (stops other websites from
-        posting to it through your browser)."""
-        host = (self.headers.get("Host") or "").split(":")[0]
+        """Restrict state-mutating requests to same-origin UI calls (`localhost` locally, matching Host on Vercel)."""
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
         origin = self.headers.get("Origin")
-        ok_host = host in ("localhost", "127.0.0.1")
-        ok_origin = origin is None or urlparse(origin).hostname in ("localhost", "127.0.0.1")
+        orig_host = (urlparse(origin).hostname or "").lower() if origin else None
+        local_hosts = ("localhost", "127.0.0.1")
+        if os.environ.get("VERCEL"):
+            ok_host = bool(host)
+            ok_origin = orig_host is None or orig_host == host
+        else:
+            ok_host = host in local_hosts
+            ok_origin = orig_host is None or orig_host in local_hosts
         return ok_host and ok_origin and self.headers.get("X-Requested-With") == "marketlab"
 
     def do_POST(self):
@@ -433,21 +443,95 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
             if u.path == "/api/rt/keys":
                 AN.save_keys(body)
+                WS.notify_settings_changed()
                 return self.send_json({"ok": True, **AN.public_status()})
             if u.path == "/api/rt/mode":
                 AN.set_mode(body.get("mode"))
+                WS.notify_settings_changed()
                 return self.send_json({"ok": True, **AN.public_status()})
             if u.path == "/api/rt/forget":
                 AN.forget_keys()
+                WS.notify_settings_changed()
                 return self.send_json({"ok": True, **AN.public_status()})
+            if u.path == "/api/settings/trading":
+                return self.send_json({"ok": True, **AN.save_trading_settings(body)})
+            if u.path == "/api/alerts/test":
+                return self.send_json(AL.send_test_alert(log=lambda m: print(m, flush=True)))
+            if u.path == "/api/orders/stage":
+                return self.send_json(BX.stage_order(body))
         except ValueError as e:
             return self.send_json({"ok": False, "error": str(e)}, 400)
+        except RuntimeError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 502)
         except Exception as e:
             return self.send_json({"ok": False, "error": f"Something went wrong: {str(e)[:120]}"}, 500)
         return self.send_json({"error": "not found"}, 404)
 
+    def _read_json_body(self):
+        n = min(int(self.headers.get("Content-Length") or 0), 20000)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def _trade_id_from_path(self, path):
+        prefix = "/api/journal/trades/"
+        if not path.startswith(prefix):
+            return None
+        tail = path[len(prefix):].strip("/")
+        if not tail.isdigit():
+            raise ValueError("Invalid trade ID")
+        return int(tail)
+
+    def do_PATCH(self):
+        u = urlparse(self.path)
+        if not self._local():
+            return self.send_json({"error": "forbidden"}, 403)
+        try:
+            tid = self._trade_id_from_path(u.path)
+            if tid is not None:
+                body = self._read_json_body()
+                return self.send_json({"ok": True, "trade": J.patch_trade(tid, body)})
+        except LookupError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 404)
+        except ValueError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 400)
+        except Exception as e:
+            return self.send_json({"ok": False, "error": str(e)[:140]}, 500)
+        return self.send_json({"error": "not found"}, 404)
+
+    def do_DELETE(self):
+        u = urlparse(self.path)
+        if not self._local():
+            return self.send_json({"error": "forbidden"}, 403)
+        try:
+            tid = self._trade_id_from_path(u.path)
+            if tid is not None:
+                J.remove_trade(tid)
+                return self.send_json({"ok": True, "id": tid})
+        except LookupError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 404)
+        except ValueError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 400)
+        except Exception as e:
+            return self.send_json({"ok": False, "error": str(e)[:140]}, 500)
+        return self.send_json({"error": "not found"}, 404)
+
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        if u.path in ("/", "/index.html", "/lab.html", "/smart.html", "/sector.html"):
+            fname = "index.html" if u.path == "/" else u.path.lstrip("/")
+            p = ROOT / "web" / fname
+            if p.exists():
+                body = p.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             # Smart Money
@@ -461,12 +545,26 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/sm/replay/dates":
                 return self.send_json({"dates": RP.dates()})
             if u.path == "/api/sm/replay":
-                return self.send_json(RP.frame(q.get("date", ""), int(q.get("m", "375"))))
+                return self.send_json(RP.frame(q.get("date", ""), int(q.get("m", "375")), step=int(q.get("step", "5"))))
             # Live prices: the chosen source and the real-time stream (Angel One mode)
             if u.path == "/api/rt/status":
                 return self.send_json(AN.public_status())
             if u.path == "/api/rt/stream":
                 return self.stream()
+            # Alerts, position sizing & execution/journal routes
+            if u.path == "/api/settings/trading":
+                return self.send_json(AN.trading_settings(redact=True))
+            if u.path == "/api/alerts/logs":
+                return self.send_json({"logs": ST.recent_alert_logs(limit=int(q.get("limit", "25")))})
+            if u.path == "/api/orders/preview":
+                entry = float(q.get("entry") or 0)
+                if entry <= 0:
+                    return self.send_json({"ok": False, "error": "entry must be > 0"}, 400)
+                sl = float(q["sl"]) if q.get("sl") else None
+                tgt = float(q["target_3r"]) if q.get("target_3r") else None
+                return self.send_json({"ok": True, **BX.calculate_sizing(entry, sl, tgt)})
+            if u.path == "/api/journal/trades":
+                return self.send_json(J.list_journal(status=q.get("status") or None))
             # Research note under the stock chart
             if u.path == "/api/research":
                 sym = q.get("sym", "").upper()
@@ -515,6 +613,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def boot():
     log = lambda m: print(m, flush=True)
+    ST.init_db()
     U.U["list"] = U.nifty500()
     if U.CLS.exists():
         U.U["cls"] = json.loads(U.CLS.read_text())
@@ -522,11 +621,12 @@ def boot():
     threading.Thread(target=F.run, kwargs={"log": log}, daemon=True).start()
     threading.Thread(target=LV.run, kwargs={"log": log}, daemon=True).start()
     threading.Thread(target=SW.run, kwargs={"log": log}, daemon=True).start()
+    threading.Thread(target=AL.run, kwargs={"log": log}, daemon=True).start()
 
     def live_symbols():
         syms = {p.stem for p in (M.DATA / "bars" / "1d").glob("*.pkl")} | set(U.U.get("list") or {}) | set(F.STATE.get("meta") or {})
         return sorted(s for s in syms if s not in AN.INDEX_TOKENS and s != "INDIAVIX" and not s.startswith("NIFTY"))[:990]
-    threading.Thread(target=AN.run, args=(live_symbols,), kwargs={"log": log}, daemon=True).start()
+    threading.Thread(target=WS.run, args=(live_symbols,), kwargs={"log": log}, daemon=True).start()
     log("live prices: " + ("your Angel One account (real-time)" if AN.enabled() else "free public data (change it with the Live prices button)"))
 
 

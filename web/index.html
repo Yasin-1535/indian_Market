@@ -87,6 +87,11 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
 #lpm .safe{display:flex;gap:9px;background:#f6f8fa;border:1px solid #e6e9ef;border-radius:10px;padding:10px 12px;font-size:12px;color:#3d4657}
 #lpm .safe svg{flex:none;width:18px;height:18px;color:#17603a;margin-top:1px}
 #lpm details summary{cursor:pointer;font-weight:600}
+#lpm .secp{margin:0 22px 20px;border:1.5px solid #e1e5ec;border-radius:12px;padding:16px 18px}
+#lpm .secp h3{margin:0 0 4px;font:700 15px Inter,system-ui,sans-serif;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#lpm .ag{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:8px}
+@media (max-width:760px){#lpm .ag{grid-template-columns:1fr}}
+#lpm .prev{margin-top:10px;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;font:12px/1.45 "JetBrains Mono",monospace;white-space:pre-wrap;display:none}
 </style>
 </head>
 <body>
@@ -146,6 +151,26 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
      <div>Your keys stay on <b>this computer only</b>, in <code>data/settings.json</code>. They are sent to one place: Angel One's own login server. This page never shows them again, and the <code>data</code> folder is never uploaded to GitHub.</div></div>
    </div>
   </div>
+  <div class="secp" id="alerts-panel">
+   <h3>3. Alerts, Webhook Bridge &amp; Capital Sizing <span class="tag b">3:15 PM &amp; 3:35 PM IST</span></h3>
+   <div class="hint">Controls automated Swing Lab position sizing (<code>qty = capital × allocation% / entry</code>) and alert delivery (Telegram Bot API, WhatsApp Web via <code>marketing_bridge</code>, or webhook). Stored locally in <code>data/settings.json</code>.</div>
+   <form id="alform" autocomplete="off">
+    <div class="ag">
+     <div><label for="s-cap">Capital base (₹)</label><input id="s-cap" name="capital_base" type="number" min="1000" step="1000" value="100000"></div>
+     <div><label for="s-alloc">Allocation per trade (%)</label><input id="s-alloc" name="allocation_pct" type="number" min="0.5" max="100" step="0.5" value="10"></div>
+     <div><label for="s-tgtok">Telegram Bot Token <span id="s-tghint" class="hint"></span></label><input id="s-tgtok" name="telegram_bot_token" type="password" autocomplete="new-password" placeholder="leave blank to keep saved token"></div>
+     <div><label for="s-tgchat">Telegram Chat ID</label><input id="s-tgchat" name="telegram_chat_id" type="text" placeholder="e.g. -1001234567890"></div>
+     <div><label for="s-watgt">WhatsApp Target (chat or group name)</label><input id="s-watgt" name="whatsapp_target" type="text" placeholder="matches Marketing Bridge chat title"></div>
+     <div><label for="s-whurl">Webhook URL</label><input id="s-whurl" name="webhook_url" type="url" placeholder="https://example.com/webhook"></div>
+    </div>
+    <div class="msg" id="almsg" style="margin-top:10px"></div>
+    <pre class="prev" id="alprev"></pre>
+    <div class="row" style="margin-top:12px">
+     <button class="btn p" id="save-alerts" type="submit">Save alert settings</button>
+     <button class="btn" id="send-test-alert" type="button">Send Test Alert</button>
+    </div>
+   </form>
+  </div>
  </div>
 </div>
 <div id="top">
@@ -155,7 +180,7 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
   <button class="ch" id="ch-free" type="button"><span class="tick"></span><span>Free data <span class="bdg g">DELAYED</span><small>Yahoo + NSE · delayed a few seconds to 1 min</small></span></button>
   <button class="ch api" id="ch-api" type="button"><span class="tick"></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Your own Angel One API <span class="bdg b">FASTER</span><small>real-time · tick-by-tick, 4 updates a second</small></span></button>
  </div>
- <span class="st"><i id="srcdot"></i><span id="srctxt">Free data</span> · <button class="how" id="srchow" type="button">How it works</button></span>
+ <span class="st"><i id="srcdot"></i><span id="srctxt">Free data</span> · <button class="how" id="srchow" type="button">How it works</button> · <button class="how" id="alertcfgbtn" type="button">Alerts &amp; Sizing</button></span>
 </div>
 <div id="disc"><b>Educational software · not investment advice.</b> Everything on this page is computed on your own computer from public data (or your own Angel One feed, if you add it). Patterns and backtests are not recommendations. You are responsible for your own trades.</div>
 </div>
@@ -273,7 +298,59 @@ window.RT = {};
   $("forget").addEventListener("click", async () => {
     try { draw(await post("/api/rt/forget")); say("Your keys were deleted from this computer. Using free data.", true); } catch (e) { say(e.message, false); }
   });
+  async function refreshAlerts() {
+    try {
+      const a = await (await fetch("/api/settings/trading", {cache: "no-store"})).json();
+      $("s-cap").value = a.capital_base ?? 100000;
+      $("s-alloc").value = a.allocation_pct ?? 10;
+      $("s-tgchat").value = a.telegram_chat_id || "";
+      $("s-watgt").value = a.whatsapp_target || "";
+      $("s-whurl").value = a.webhook_url || "";
+      $("s-tghint").textContent = a.has_telegram_token ? `(saved ${a.telegram_token_hint})` : "";
+    } catch (e) {}
+  }
+  const sayAlert = (t, ok) => { const e = $("almsg"); e.className = "msg " + (ok ? "ok" : "err"); e.textContent = t; };
+  $("alform").addEventListener("submit", async e => {
+    e.preventDefault();
+    const b = $("save-alerts");
+    b.disabled = true;
+    try {
+      const saved = await post("/api/settings/trading", {
+        capital_base: Number($("s-cap").value),
+        allocation_pct: Number($("s-alloc").value),
+        telegram_bot_token: $("s-tgtok").value,
+        telegram_chat_id: $("s-tgchat").value,
+        whatsapp_target: $("s-watgt").value,
+        webhook_url: $("s-whurl").value,
+      });
+      $("s-tgtok").value = "";
+      $("s-tghint").textContent = saved.has_telegram_token ? `(saved ${saved.telegram_token_hint})` : "";
+      window.dispatchEvent(new CustomEvent("trading-settings-updated", {detail: saved}));
+      sayAlert(`Saved sizing (₹${Number(saved.capital_base).toLocaleString("en-IN")} × ${saved.allocation_pct}%) and alert settings.`, true);
+    } catch (err) { sayAlert(err.message, false); }
+    b.disabled = false;
+  });
+  $("send-test-alert").addEventListener("click", async () => {
+    const b = $("send-test-alert"), prev = $("alprev");
+    b.disabled = true;
+    sayAlert("Generating and dispatching test alert…", true);
+    try {
+      const res = await post("/api/alerts/test", {});
+      const ds = (res.deliveries || []).map(d => `${d.channel}: ${d.sent ? "SENT" : (d.reason || "skipped")}`).join(" · ");
+      sayAlert(`Test alert generated (${(res.items || []).length} setup). Channels → ${ds}`, true);
+      prev.style.display = "block";
+      prev.textContent = res.formatted_text || "";
+    } catch (err) { sayAlert(err.message, false); }
+    b.disabled = false;
+  });
+  window.openTradingSettings = () => {
+    open();
+    refreshAlerts();
+    setTimeout(() => $("alerts-panel")?.scrollIntoView({behavior: "smooth", block: "nearest"}), 50);
+  };
+  $("alertcfgbtn").addEventListener("click", window.openTradingSettings);
   refresh();
+  refreshAlerts();
   setInterval(() => { if (m.classList.contains("on") || (S && S.mode === "angel" && S.state !== "live")) refresh(); }, 3000);
   setInterval(refresh, 30000);
 })();

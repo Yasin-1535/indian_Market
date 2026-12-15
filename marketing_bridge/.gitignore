@@ -1,0 +1,4 @@
+node_modules/
+chromium_profile/
+output/
+.env

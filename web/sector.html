@@ -566,8 +566,10 @@ function onScreen() {
   if (ST.view === "stock") return [DATA.sym, ...DATA.peers.map(p => p.sym)];
   return [];
 }
+let TICKING = false;
 async function tick() {
-  if (!DATA || document.hidden) return;
+  if (!DATA || document.hidden || TICKING) return;
+  TICKING = true;
   try {
     const syms = onScreen();
     const t = await (await fetch("/api/tick?syms=" + encodeURIComponent(syms.join(",")))).json();
@@ -588,8 +590,9 @@ async function tick() {
     }
     flash();
   } catch (e) {}
+  finally { TICKING = false; }
 }
-setInterval(tick, 1000);      // prices come from the live feed on the server: poll every second
+setInterval(tick, 2000);      // prices come from the live feed on the server: poll every 2 seconds
 setInterval(() => { if (!PLAY && AT == null && $("modal").style.display !== "flex") load(false); }, 30000);
 new ResizeObserver(() => { if (DATA && ST.view === "horizon") drawHorizon(); }).observe($("view"));
 route();
@@ -597,7 +600,7 @@ route();
 // ---------- chart pop-up ----------
 let MC, MS, MV, MD = null, MTF = "5m", MSYM = null, MQ = null;
 const LAY = {ob: true, fvg: true, structure: true, liquidity: true, vwap: true};
-function openChart(sym) { MSYM = sym; MTF = isIdx(sym) ? "5m" : "1d"; $("modal").style.display = "flex"; mload(); clearInterval(MQ); MQ = setInterval(mlive, 3000); }
+function openChart(sym) { MSYM = sym; MTF = isIdx(sym) ? "5m" : "1d"; $("modal").style.display = "flex"; mload(); clearInterval(MQ); MQ = setInterval(mlive, 2000); }
 function mclose() { $("modal").style.display = "none"; clearInterval(MQ); }
 $("mx").onclick = mclose; $("modal").onclick = e => { if (e.target.id === "modal") mclose(); }; addEventListener("keydown", e => { if (e.key === "Escape") mclose(); });
 function mbar() {
